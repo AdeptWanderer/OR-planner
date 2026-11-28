@@ -14,14 +14,15 @@ from esassp.experiment import instance_record, solution_record
 model, kind, I, beds, cost, seed, secs = sys.argv[1], sys.argv[2], int(sys.argv[3]), "(" + sys.argv[4] + ")", int(sys.argv[5]), int(sys.argv[6]), float(sys.argv[7])
 down = bool(int(sys.argv[8])) if len(sys.argv) > 8 else True
 sched = bool(int(sys.argv[9])) if len(sys.argv) > 9 else True
-tag = f"{kind}{I}_{sys.argv[4].replace(',', '-')}_c{cost}_s{seed}_{model}" + ("" if down else "_nodown") + ("" if sched else "_nosched")
+cap = int(sys.argv[10]) if len(sys.argv) > 10 else None
+tag = f"{kind}{I}_{sys.argv[4].replace(',', '-')}_c{cost}_s{seed}_{model}" + ("" if down else "_nodown") + ("" if sched else "_nosched") + ("" if cap is None else f"_cap{cap}")
 out = Path(__file__).resolve().parent / "paper_scale"
 logf = open(out / f"{tag}.log", "a")
 def log(s):
     logf.write(f"{time.strftime('%H:%M:%S')} {s}\n"); logf.flush()
 inst = paper_instance(kind, I, beds=beds, cost=cost, seed=seed)
 # seed controls the sampled scenarios (and type counts are deterministic for Case/R); N = 50 as in the paper
-p = Params(n_scenarios=50, time_limit=secs, master_time=min(600.0, secs / 2), gap=1e-3, master_gap=0.01, threads=1, seed=seed, eps_d=50.0, eps_l=5.0, log=log, solver_log=True)
+p = Params(n_scenarios=50, time_limit=secs, master_time=min(600.0, secs / 2), gap=1e-3, master_gap=0.01, threads=1, seed=seed, eps_d=50.0, eps_l=5.0, log=log, solver_log=True, max_new_scenarios=cap)
 log(f"start {tag}: I={inst.I} B={inst.B} time_limit={secs}")
 t = time.time()
 res = solve(inst, model, p, downstream=down, scheduling=sched)

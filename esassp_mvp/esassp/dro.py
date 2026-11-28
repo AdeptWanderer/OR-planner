@@ -305,7 +305,7 @@ def solve_dro(inst: Instance, kind: str = "M", params: Params = Params(), downst
         def dedup_l(lc, lw):
             return any(np.array_equal(lc, a) and np.array_equal(lw, b) for a, b in M.sc_l)
         added = 0
-        cap = 1 if kind == "M" else max(2, (empirical.n // 3))
+        cap = 1 if kind == "M" else (params.max_new_scenarios or max(2, (empirical.n // 3)))
         for v, d in sorted(new_d, key=lambda z: -z[0])[:cap]:
             if not dedup_d(d):
                 M.add_bc_scenario(d); added += 1

@@ -22,6 +22,7 @@ class Params:
     eps_l: float = 5.0                    # Wasserstein radius for LOS
     sub_method: str = "auto"              # "enum" | "milp" | "auto" for the BC sub-problem
     max_iter: int = 200
+    max_new_scenarios: int | None = None  # DRO-W: scenarios added per C&CG iteration (default max(2, N//3)); smaller = smaller masters
     solver_log: bool = False              # stream HiGHS' own log (SP extensive form) to stdout
     log: Any = None                       # callable(str)
 
