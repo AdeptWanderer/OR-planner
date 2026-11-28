@@ -9,8 +9,8 @@ Coefficient ranges:
   RHS     [1e+00, 1e+03]
 Presolving model
 32690 rows, 20090 cols, 696850 nonzeros 0s
-30618 rows, 19063 cols, 411175 nonzeros 13s
-30407 rows, 19063 cols, 409794 nonzeros 13s
+30618 rows, 19063 cols, 411175 nonzeros 12s
+30407 rows, 19063 cols, 409794 nonzeros 12s
 Presolve reductions: rows 30407(-2283); columns 19063(-1027); nonzeros 409794(-287056) 
 
 Solving MIP model with:
@@ -27,13 +27,4 @@ Src: B => Branching; C => Central rounding; F => Feasibility pump; H => Heuristi
         Nodes      |    B&B Tree     |            Objective Bounds              |  Dynamic Constraints |       Work      
 Src  Proc. InQueue |  Leaves   Expl. | BestBound       BestSol              Gap |   Cuts   InLp Confl. | LpIters     Time
 
- J       0       0         0   0.00%   -inf            2341389.491983     Large        0      0      0         0    18.1s
-         0       0         0   0.00%   313868.27525    2341389.491983    86.59%        0      0      4     13083    33.5s
-         0       0         0   0.00%   314383.237284   2341389.491983    86.57%     3448    181      4     15928    39.4s
- C       0       0         0   0.00%   314389.664237   380277.832401     17.33%     3788    189      4     16137    45.8s
-         0       0         0   0.00%   314542.414503   380277.832401     17.29%     4945    329      4     18703    52.1s
-         0       0         0   0.00%   314596.93731    380277.832401     17.27%     5959    303      4     20656    57.2s
-         0       0         0   0.00%   314642.389033   380277.832401     17.26%     6830    294      4     22548    63.1s
-         0       0         0   0.00%   314678.329231   380277.832401     17.25%     7074    283      4     23974    68.3s
-         0       0         0   0.00%   314706.593886   380277.832401     17.24%     5482    237      4     25300    73.4s
-         0       0         0   0.00%   314715.620898   380277.832401     17.24%     3818    229      4     26136    78.6s
+ J       0       0         0   0.00%   -inf            2341389.491983     Large        0      0      0         0    15.7s

@@ -1,0 +1,9 @@
+20:08:08 start R70_10-7_c1_s1_DRO-M: I=70 B=50 time_limit=7000.0
+20:08:18 [M] it   1  LB    282574.07  UB    566556.81  gap 50.124%  |O|=1/1  master   9.2s sub   0.0s
+20:08:28 [M] it   2  LB    308317.84  UB    566556.81  gap 45.580%  |O|=2/2  master  10.8s sub   0.1s
+20:08:42 [M] it   3  LB    308861.52  UB    566556.81  gap 45.484%  |O|=3/3  master  13.2s sub   0.0s
+20:10:04 [M] it   4  LB    312668.53  UB    472221.64  gap 33.788%  |O|=4/4  master  82.0s sub   0.0s
+20:10:51 [M] it   5  LB    315328.95  UB    450885.53  gap 30.065%  |O|=5/5  master  47.3s sub   0.0s
+20:11:57 [M] it   6  LB    316132.64  UB    410647.09  gap 23.016%  |O|=6/6  master  66.0s sub   0.0s
+20:12:18 [M] it   7  LB    316844.96  UB    410647.09  gap 22.843%  |O|=7/7  master  21.1s sub   0.0s
+20:13:31 [M] it   8  LB    317631.69  UB    410647.09  gap 22.651%  |O|=8/8  master  72.8s sub   0.0s

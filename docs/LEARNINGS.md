@@ -135,3 +135,5 @@ ward LOS l^w. Models: **SP** (SAA), **DRO-M** (mean-support ambiguity), **DRO-W*
   take > 15 min (HiGHS, I = 70). C&CG bounds stay valid with a looser master gap (LB = dual bound), so `Params.master_gap = 0.01` is the right default at
   scale. Also: stream the solver's own log for single-MILP runs (SP), otherwise a 2-hour run is a black box; and a nohup'ed process can disappear silently
   (SP died with no error) — verify `ps` after launching and keep stdout in a file.
+* **Background jobs die when the turn ends if started with plain `nohup … &`** (all three paper-scale runs vanished together ~20 min in, twice). Launch
+  long jobs with the Bash tool's `run_in_background: true` (timeout up to 7 200 000 ms) so the harness owns them, and verify with `ps` after the turn boundary.
