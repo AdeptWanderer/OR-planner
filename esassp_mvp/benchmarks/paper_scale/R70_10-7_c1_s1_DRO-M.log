@@ -1,3 +1,15 @@
 20:34:18 start R70_10-7_c1_s1_DRO-M: I=70 B=50 time_limit=6900.0
 20:34:27 [M] it   1  LB    282574.07  UB    566556.81  gap 50.124%  |O|=1/1  master   9.0s sub   0.0s
 20:34:37 [M] it   2  LB    308317.84  UB    566556.81  gap 45.580%  |O|=2/2  master  10.0s sub   0.0s
+20:34:50 [M] it   3  LB    308861.52  UB    566556.81  gap 45.484%  |O|=3/3  master  12.5s sub   0.0s
+20:36:09 [M] it   4  LB    312668.53  UB    472221.64  gap 33.788%  |O|=4/4  master  78.8s sub   0.0s
+20:36:57 [M] it   5  LB    315328.95  UB    450885.53  gap 30.065%  |O|=5/5  master  48.4s sub   0.0s
+20:38:04 [M] it   6  LB    316132.64  UB    410647.09  gap 23.016%  |O|=6/6  master  66.8s sub   0.0s
+20:38:24 [M] it   7  LB    316844.96  UB    410647.09  gap 22.843%  |O|=7/7  master  20.1s sub   0.0s
+20:39:36 [M] it   8  LB    317631.69  UB    410647.09  gap 22.651%  |O|=8/8  master  71.9s sub   0.0s
+20:42:38 [M] it   9  LB    318642.58  UB    410647.09  gap 22.405%  |O|=9/9  master 182.0s sub   0.0s
+20:45:47 [M] it  10  LB    318999.94  UB    410647.09  gap 22.318%  |O|=10/10  master 189.0s sub   0.0s
+20:46:33 [M] it  11  LB    318999.94  UB    410647.09  gap 22.318%  |O|=11/11  master  45.8s sub   0.0s
+20:55:06 [M] it  12  LB    319824.16  UB    410647.09  gap 22.117%  |O|=12/12  master 512.6s sub   0.0s
+20:55:40 [M] it  13  LB    319824.16  UB    410647.09  gap 22.117%  |O|=13/13  master  34.2s sub   0.0s
+20:58:16 [M] it  14  LB    319824.16  UB    405051.65  gap 21.041%  |O|=14/14  master 155.7s sub   0.0s
