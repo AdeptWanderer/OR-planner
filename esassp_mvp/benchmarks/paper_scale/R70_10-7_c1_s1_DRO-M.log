@@ -25,3 +25,5 @@
 22:08:28 [M] it  24  LB    321833.50  UB    400430.16  gap 19.628%  |O|=24/24  master 275.1s sub   0.0s
 22:16:49 [M] it  25  LB    321833.50  UB    400430.16  gap 19.628%  |O|=25/25  master 501.0s sub   0.1s
 22:25:39 [M] it  26  LB    322478.67  UB    396022.31  gap 18.571%  |O|=26/26  master 529.2s sub   0.0s
+22:29:19 [M] it  27  LB    322478.67  UB    396022.31  gap 18.571%  |O|=27/27  master 219.8s sub   0.0s
+22:29:19 done: obj 396022.3 lb 322478.7 gap 18.57% status time_limit 6900s
