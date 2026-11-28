@@ -178,7 +178,15 @@ th{color:var(--ink2);font-weight:600}.scroll{overflow-x:auto}
  <div class="card"><h3>DRO is safer under surprises</h3><p>When real stays run 50% longer than assumed, DRO-M was cheaper than SP on 6 of 8 instances, with fewer bed shortages.</p></div>
  <div class="card"><h3>Speed is solver-bound</h3><p>SP solves in seconds. DRO needs many loops; with an open-source solver (HiGHS) it often stops with a gap at our time limit.</p></div>
 </div>
-<div class="hint"><b>Honest scope:</b> our instances are far smaller than the paper’s (70 to 130 surgeries, commercial solver, 16 cores). A full-size run is in progress. Treat our numbers as direction, not replication.</div>
+<h3 style="font:700 17px var(--font-d);margin:22px 0 6px">At the paper’s own size (R-70)</h3>
+<p>We also ran the paper’s R-70 instance (70 surgeries, 50 blocks, real published data, N = 50) for 2 hours per model on one thread. The paper used a commercial solver on 16 cores.</p>
+<div class="scroll"><table>
+<tr><th></th><th>Surgeries scheduled</th><th>Paper</th><th>Gap when stopped</th><th>Worst-day ICU shortage chance</th><th>OR waiting</th></tr>
+<tr><td>SP</td><td>65</td><td>65</td><td>0.44%</td><td>0.80</td><td>13 min</td></tr>
+<tr><td>DRO-M</td><td>62</td><td>54</td><td>18.6%</td><td>0.53</td><td>0 min</td></tr>
+</table></div>
+<p class="cap">SP reproduces the paper’s volume exactly. DRO-M moves in the paper’s direction (fewer ICU shortages, no waiting) but, stopped with a large gap, schedules more than the paper’s optimum and is not cheaper than SP overall. The DRO-W run stopped early with an unusable plan, so we do not report it here.</p>
+<div class="hint"><b>Honest scope:</b> open-source solving at this size is much slower than the paper’s (SP reached 0.44% in 2 hours; the paper solved it fully in about 49 minutes). Treat our DRO numbers as direction, not replication.</div>
 </section>
 
 <section>
