@@ -167,3 +167,28 @@ def test_time_limit_returns_valid_solution_and_bounds():
     assert r.solution is not None and r.lower_bound <= r.objective + 1e-6
     from esassp import validate_solution
     assert validate_solution(inst, r.solution) == []
+
+
+def test_master_without_incumbent_returns_best_so_far(monkeypatch):
+    """A master solve that finds no feasible solution must not crash the run once an incumbent exists."""
+    import esassp.dro as D
+    inst = tiny(2, 8)
+    calls = {"n": 0}
+    orig = D.DROMaster.solve
+
+    def flaky(self, tl):
+        calls["n"] += 1
+        if calls["n"] >= 3:
+            raise RuntimeError("master failed: Time limit reached")
+        return orig(self, tl)
+    monkeypatch.setattr(D.DROMaster, "solve", flaky)
+    r = solve_dro(inst, "M", Params(time_limit=60, gap=1e-9, threads=2))
+    assert r.status in ("master_no_incumbent", "converged", "stalled")
+    assert r.solution is not None and r.lower_bound <= r.objective + 1e-6 * abs(r.objective)
+
+
+def test_first_master_failure_still_raises(monkeypatch):
+    import esassp.dro as D
+    monkeypatch.setattr(D.DROMaster, "solve", lambda self, tl: (_ for _ in ()).throw(RuntimeError("master failed")))
+    with pytest.raises(RuntimeError):
+        solve_dro(tiny(2, 6), "M", Params(time_limit=20, threads=2))

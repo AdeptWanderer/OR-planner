@@ -223,7 +223,17 @@ def solve_dro(inst: Instance, kind: str = "M", params: Params = Params(), downst
         if remaining <= 0.5:
             status = "time_limit"; break
         tm = time.time()
-        res, sol = M.solve(min(params.master_time, remaining))
+        try:
+            res, sol = M.solve(min(params.master_time, remaining))
+        except RuntimeError:
+            # no incumbent within the per-master limit: retry once with a longer limit, else stop with what we have
+            try:
+                res, sol = M.solve(min(3 * params.master_time, max(remaining - 1.0, 1.0)))
+            except RuntimeError:
+                if best is None:
+                    raise
+                status = "master_no_incumbent"
+                break
         t_master = time.time() - tm
         t_master_total += t_master
         LB = max(LB, res.bound)

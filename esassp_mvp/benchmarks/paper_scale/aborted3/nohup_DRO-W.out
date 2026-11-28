@@ -1,0 +1,13 @@
+Running HiGHS 1.16.0 (git hash: f3f113d): Copyright (c) 2026 under MIT licence terms
+Includes third-party software components, see THIRD_PARTY_NOTICES.md for full details
+Traceback (most recent call last):
+  File "/home/user/OR-planner/esassp_mvp/benchmarks/run_paper_scale.py", line 27, in <module>
+    res = solve(inst, model, p, downstream=down, scheduling=sched)
+  File "/home/user/OR-planner/esassp_mvp/esassp/__init__.py", line 24, in solve
+    return solve_dro(inst, "W", params, downstream, scheduling)
+  File "/home/user/OR-planner/esassp_mvp/esassp/dro.py", line 226, in solve_dro
+    res, sol = M.solve(min(params.master_time, remaining))
+               ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/OR-planner/esassp_mvp/esassp/dro.py", line 196, in solve
+    raise RuntimeError(f"master failed: {res.status}")
+RuntimeError: master failed: Time limit reached

@@ -137,3 +137,6 @@ ward LOS l^w. Models: **SP** (SAA), **DRO-M** (mean-support ambiguity), **DRO-W*
   (SP died with no error) — verify `ps` after launching and keep stdout in a file.
 * **Background jobs die when the turn ends if started with plain `nohup … &`** (all three paper-scale runs vanished together ~20 min in, twice). Launch
   long jobs with the Bash tool's `run_in_background: true` (timeout up to 7 200 000 ms) so the harness owns them, and verify with `ps` after the turn boundary.
+* **A time-limited master MILP can return no incumbent** (HiGHS "Time limit reached", no feasible point). C&CG must catch this: retry with a longer limit,
+  and otherwise stop with the best incumbent and the (still valid) dual bound instead of crashing — a 65-minute DRO-W run was lost to an uncaught exception.
+  Wrap every solve inside a long loop and keep a regression test (monkeypatched failure) for it.
