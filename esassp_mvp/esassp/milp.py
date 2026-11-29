@@ -122,6 +122,73 @@ class Model:
         h.passModel(lp)
         h.writeModel(str(path))
 
+    def write_mps_compact(self, path: str) -> None:
+        """Compact free MPS (columns c<j>, rows r<i>, two entries per COLUMNS line, %.12g numbers): about half the size
+        of HiGHS' writer -- NEOS limits uploads to 16 MB.  Rows with no finite side are dropped (free rows)."""
+        n, m = self.n_vars, self.n_rows
+        lo, hi = np.asarray(self._r_lo, float), np.asarray(self._r_hi, float)
+        keep = np.isfinite(lo) | np.isfinite(hi)
+        start = np.asarray(self._r_start); idx = np.asarray(self._r_idx, int); val = np.asarray(self._r_val, float)
+        cols: List[List[Tuple[int, float]]] = [[] for _ in range(n)]
+        for i in range(m):
+            if keep[i]:
+                for k in range(start[i], start[i + 1]):
+                    cols[idx[k]].append((i, val[k]))
+        g = lambda v: format(float(v), ".12g")
+        out = ["NAME m", "ROWS", " N obj"]
+        rng = []
+        for i in range(m):
+            if not keep[i]:
+                continue
+            a, b = lo[i], hi[i]
+            if np.isfinite(a) and np.isfinite(b):
+                out.append(f" E r{i}" if a == b else f" G r{i}")
+                if a != b:
+                    rng.append((i, b - a))
+            elif np.isfinite(a):
+                out.append(f" G r{i}")
+            else:
+                out.append(f" L r{i}")
+        out.append("COLUMNS")
+        intmode = False
+        for j in range(n):
+            if self.integer[j] != intmode:
+                out.append(f" M{j} 'MARKER' '{'INTORG' if self.integer[j] else 'INTEND'}'")
+                intmode = self.integer[j]
+            ent = ([("obj", self.cost[j])] if self.cost[j] != 0.0 else []) + [(f"r{i}", v) for i, v in cols[j]]
+            if not ent:
+                ent = [("obj", 0.0)]
+            for k in range(0, len(ent), 2):
+                out.append(f" c{j} " + " ".join(f"{r} {g(v)}" for r, v in ent[k:k + 2]))
+        if intmode:
+            out.append(f" M{n} 'MARKER' 'INTEND'")
+        out.append("RHS")
+        for i in range(m):
+            if not keep[i]:
+                continue
+            r = lo[i] if np.isfinite(lo[i]) else hi[i]
+            if r != 0.0:
+                out.append(f" rhs r{i} {g(r)}")
+        if rng:
+            out.append("RANGES")
+            out += [f" rng r{i} {g(w)}" for i, w in rng]
+        out.append("BOUNDS")
+        for j in range(n):
+            a, b = self.lb[j], self.ub[j]
+            if a == b:
+                out.append(f" FX bnd c{j} {g(a)}"); continue
+            if not np.isfinite(a):
+                out.append(f" MI bnd c{j}")
+            elif a != 0.0:
+                out.append(f" LO bnd c{j} {g(a)}")
+            if np.isfinite(b):
+                out.append(f" UP bnd c{j} {g(b)}")
+            elif self.integer[j]:
+                out.append(f" PL bnd c{j}")              # integer column without upper bound: not binary
+        out.append("ENDATA")
+        with open(path, "w") as f:
+            f.write("\n".join(out) + "\n")
+
     # ------------------------------------------------------------ solving
     def solve(self, time_limit: float = 60.0, gap: float = 1e-4, threads: int = 1, log: bool = False, abs_gap: float = 1e-6,
               start: Optional[Sequence[float]] = None, bounds: Optional[Dict[int, Tuple[float, float]]] = None,

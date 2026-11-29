@@ -65,3 +65,38 @@ def test_set_threads_idempotent():
     set_threads(2); set_threads(3)
     m = Model(); x = m.binary(-1)
     assert m.solve().ok
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_compact_mps_round_trip_gives_same_optimum(seed, tmp_path):
+    """The compact MPS (used for NEOS, 16 MB upload limit) read back by HiGHS has the same optimum as the model."""
+    import highspy
+    from conftest import tiny
+    from esassp import Params
+    from esassp.sp import build_sp
+    inst = tiny(seed, 7)
+    m, fs, N = build_sp(inst, Params(n_scenarios=4, seed=seed))
+    ref = m.solve(gap=1e-9, time_limit=60)
+    f = str(tmp_path / "m.mps")
+    m.write_mps_compact(f)
+    h = highspy.Highs(); h.setOptionValue("output_flag", False); h.setOptionValue("mip_rel_gap", 1e-9)
+    h.readModel(f); h.run()
+    assert h.getInfo().objective_function_value == pytest.approx(ref.obj, rel=1e-7, abs=1e-6)
+
+
+def test_compact_mps_bounds_ranges_and_integers(tmp_path):
+    import highspy
+    m = Model()
+    a = m.var(-INF, 4.0, 1.0)            # free below
+    b = m.var(2.0, 2.0, 1.0)             # fixed
+    c = m.var(0.0, INF, 1.0, integer=True)
+    d = m.binary(-5.0)
+    m.add({a: 1.0, c: 1.0}, lo=-3.0, hi=7.0)   # ranged row
+    m.add({a: 1.0, d: 2.0}, lo=1.0, hi=1.0)    # equality
+    m.add({c: 1.0, d: 1.0}, lo=1.5)            # >=
+    ref = m.solve(gap=0)
+    f = str(tmp_path / "x.mps"); m.write_mps_compact(f)
+    h = highspy.Highs(); h.setOptionValue("output_flag", False); h.readModel(f); h.run()
+    assert h.getInfo().objective_function_value == pytest.approx(ref.obj, abs=1e-9)
+    lp = h.getLp()
+    assert lp.col_lower_[1] == lp.col_upper_[1] == 2.0 and lp.col_upper_[2] >= 1e20

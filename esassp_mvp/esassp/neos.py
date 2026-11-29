@@ -25,13 +25,17 @@ _HDR = {"User-Agent": "esassp-neos-client/1.0"}      # NEOS refuses the default 
 
 
 def contact_email() -> Optional[str]:
-    """NEOS_EMAIL, else the first line of ~/.neos_email (set by the user; never written by this package)."""
+    """NEOS_EMAIL, else the first address found in the file named by NEOS_EMAIL_FILE (any text/RTF file the user
+    provided), else in ~/.neos_email.  Never written by this package."""
     e = os.environ.get("NEOS_EMAIL")
-    if not e:
-        f = os.path.expanduser("~/.neos_email")
-        if os.path.exists(f):
-            e = open(f).read().strip().splitlines()[0].strip() if open(f).read().strip() else None
-    return e or None
+    if e:
+        return e.strip()
+    for f in (os.environ.get("NEOS_EMAIL_FILE"), os.path.expanduser("~/.neos_email")):
+        if f and os.path.exists(f):
+            m = re.search(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", open(f, errors="ignore").read())
+            if m:
+                return m.group(0)
+    return None
 
 
 def submit(mps_path: str, options: str, email: str, short: bool = False, mst_path: Optional[str] = None):
@@ -114,7 +118,7 @@ def solve_model(model, time_limit: float, gap: float, threads: int = 16, abs_gap
         raise RuntimeError("NEOS needs a contact e-mail for CPLEX jobs: set NEOS_EMAIL or write it to ~/.neos_email")
     wd = workdir or tempfile.mkdtemp(prefix="neos_")
     mps = os.path.join(wd, "model.mps")
-    model.write_mps(mps)
+    model.write_mps_compact(mps)
     opts = (f"set timelimit {float(time_limit):.0f}\nset mip tolerances mipgap {gap}\n"
             f"set mip tolerances absmipgap {abs_gap}\nset threads {int(threads)}\n")
     t0 = time.time()
