@@ -10,5 +10,11 @@
   "scheduled": 59,
   "seconds": 33.71746754646301,
   "max_per_block": 2
+ },
+ "SP65 spread (mean starts)": {
+  "value": 342627.08708893,
+  "scheduled": 65,
+  "seconds": 64.81676006317139,
+  "max_per_block": 2
  }
 }
