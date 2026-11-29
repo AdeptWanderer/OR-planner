@@ -145,3 +145,17 @@ ward LOS l^w. Models: **SP** (SAA), **DRO-M** (mean-support ambiguity), **DRO-W*
 * Second attempt (`DRO-W_cap5`, 5 new scenarios/iteration) was killed by the harness at the background time limit (7200 s) while in iteration 11 (LB 297,998, UB 360,086, gap 17.2%, |O| = 51). It wrote **no JSON**, because `run_paper_scale.py` only saves at the end. The log is kept (`paper_scale/R70_10-7_c1_s1_DRO-W_cap5.log`) but no plan was recorded, so nothing from this attempt is on the dashboard/explainer.
 * Lesson: solver time limit must be < harness timeout with margin (≥ 5 min), and long runs should checkpoint the incumbent plan every iteration, not only at the end.
 * HiGHS masters at |O| ≈ 30–50 hit the 600 s cap every iteration; the master is the bottleneck. DRO-W did not converge at R-70 scale on one HiGHS thread; paper (CPLEX, 16 threads) took 1622 s.
+
+## Making paper-scale C&CG converge (2026-11-29, v2 runs)
+* **Diagnose the UB before buying more solve time.** The DRO UB was f(x, multipliers of the master), with multipliers fitted to only ~27 scenarios.
+  Re-optimising the multipliers with the plan fixed (`solve_dro(..., fixed=sol)`, an LP C&CG, ~2 min at R-70) gave the true values:
+  DRO-W of the old DRO-W plan 354k (reported UB 360k), of the old DRO-M plan 330k, of the SP plan 328k. Most of the reported gap was a loose UB.
+  Now `Params.polish` does this for every new incumbent and keeps the scenarios it finds (they are valid for the master too).
+* **Full MIP start, never partial.** The polishing LP returns a complete feasible master vector; `Model.solve(start=...)` only passes it
+  after `Model.violation(x) <= 1e-6`. This removes the "master_no_incumbent" stops.
+* **HiGHS 1.16 bug:** with an accepted MIP start, HiGHS can return the start unchanged but report an objective (and dual bound) lower than
+  c·x (seen: off by exactly 500 on a tiny DRO-W master). Guard: if |obj − c·x| > 1e-6·|obj|, re-solve without the start. Always trust c·x.
+* **DRO-W cuts per sample.** Adding a new scenario's cuts for all N samples gave ~2 500 rows per scenario at R-70; `w_cuts="own"` adds them only
+  for the sample whose separation produced it (missing (r, n) cuts get added later if violated). Same optimum (tests), much smaller master.
+* **Checkpoint every iteration** (`Params.checkpoint`, pickle of scenarios + cut sets + LB/UB/incumbent/history/elapsed) and give each call a
+  budget below the harness' 2 h background limit; calling again resumes and `Result.time` is cumulative.
