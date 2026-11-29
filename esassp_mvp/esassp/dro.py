@@ -337,40 +337,71 @@ def _sig(sol: Solution) -> tuple:
         tuple(round(v, 6) for _, v in sorted(sol.start.items()))
 
 
-def _down_kelley(M: DROMaster, sol: Solution, deadline: float, tol: float = 1e-7):
+def _down_kelley(M: DROMaster, sol: Solution, deadline: float, tol: float = 1e-4, alpha: float = 0.7):
     """DRO-M, plan fixed: min_{phi, zeta} mu_c.phi + mu_w.zeta + max_l [Q^down(l) - l^c.phi - l^w.zeta] over the
-    scheduled patients only, by Kelley's cutting planes on a tiny LP (~2 |scheduled| columns) instead of the full
-    master LP.  Q^down(l^r) is a constant for a fixed plan.  Returns (value upper bound, binding LOS scenarios)."""
+    scheduled patients only, on a tiny LP (~2 |scheduled| columns) instead of the full master LP.  Q^down(l^r) is a
+    constant for a fixed plan.  Kelley's cutting planes zig-zag badly here (400 cuts left a 25 % gap at R-70), so the
+    separation point is stabilised *in-out* (Ben-Ameur & Neto): y = alpha * centre + (1 - alpha) * x_LP, where the
+    centre is the best point so far; if the cut found at y does not cut off x_LP, alpha is reset to 0 (plain Kelley step).
+    Stops when (best UB - LP bound) <= tol * |best UB|.  Returns (value upper bound, binding LOS scenarios)."""
     inst = M.inst
     sched = [int(i) for i in np.where(sol.block >= 0)[0]]
+    if not sched:
+        return float(down_cost(inst, sol, inst.mu_c[None, :].round(), inst.mu_w[None, :].round())[0][0]), []
+    mc, mw = inst.mu_c[sched], inst.mu_w[sched]
     scen = list(M.sc_l)
     qs = [float(down_cost(inst, sol, lc[None, :], lw[None, :])[0][0]) for lc, lw in scen]
-    ub_best, binding = np.inf, []
+    ub_best, centre, binding = np.inf, None, []
     big = float((inst.hi_c + inst.hi_w).sum()) * max(abs(M.phi_lo), M.phi_hi) + 1.0
+    m = Model()
+    ph = [m.var(M.phi_lo, M.phi_hi, float(inst.mu_c[i])) for i in sched]
+    ze = [m.var(M.zeta_lo, M.zeta_hi, float(inst.mu_w[i])) for i in sched]
+    t = m.var(-big, INF, 1.0)
+
+    def cut(lc, lw, q):
+        terms = {t: 1.0}
+        for k, i in enumerate(sched):
+            terms[ph[k]] = float(lc[i]); terms[ze[k]] = float(lw[i])
+        m.add(terms, lo=q)
+    for (lc, lw), q in zip(scen, qs):
+        cut(lc, lw, q)
+
+    def value_at(pz):                                   # exact max_l at a multiplier point: (UB, scenario, V)
+        phi = np.zeros(inst.I); zeta = np.zeros(inst.I)
+        phi[sched] = pz[:len(sched)]; zeta[sched] = pz[len(sched):]
+        V, lcs, lws = down_sub(inst, sol, phi=phi, zeta=zeta)
+        return float(mc @ phi[sched] + mw @ zeta[sched]) + V, lcs, lws
+
+    a = alpha
     while time.time() < deadline:
-        m = Model()
-        ph = {i: m.var(M.phi_lo, M.phi_hi, float(inst.mu_c[i])) for i in sched}
-        ze = {i: m.var(M.zeta_lo, M.zeta_hi, float(inst.mu_w[i])) for i in sched}
-        t = m.var(-big, INF, 1.0)
-        rows = []
-        for (lc, lw), q in zip(scen, qs):
-            terms = {t: 1.0}
-            for i in sched:
-                terms[ph[i]] = float(lc[i]); terms[ze[i]] = float(lw[i])
-            rows.append(m.add(terms, lo=q))
         r = m.solve(time_limit=max(deadline - time.time(), 1.0), gap=1e-9)
         if not r.ok:
             break
-        phi = np.zeros(inst.I); zeta = np.zeros(inst.I)
-        for i in sched:
-            phi[i] = r.x[ph[i]]; zeta[i] = r.x[ze[i]]
-        V, lcs, lws = down_sub(inst, sol, phi=phi, zeta=zeta)
-        ub_best = min(ub_best, float(inst.mu_c[sched] @ phi[sched] + inst.mu_w[sched] @ zeta[sched]) + V)
-        act = [r.x[t] + sum(float(lc[i]) * phi[i] + float(lw[i]) * zeta[i] for i in sched) for lc, lw in scen]
-        binding = [sc for sc, a, q in zip(scen, act, qs) if a - q <= 1e-6 * max(1.0, abs(q))]
-        if V <= r.x[t] + tol * max(1.0, abs(V)):
+        xlp = np.array([r.x[j] for j in ph + ze]); lb = r.obj
+        if np.isfinite(ub_best) and ub_best - lb <= tol * max(1.0, abs(ub_best)):
             break
-        scen.append((lcs, lws)); qs.append(float(down_cost(inst, sol, lcs[None, :], lws[None, :])[0][0]))
+        y = xlp if centre is None else a * centre + (1 - a) * xlp
+        ub, lcs, lws = value_at(y)
+        if ub < ub_best:
+            ub_best, centre = ub, y.copy()
+        q = float(down_cost(inst, sol, lcs[None, :], lws[None, :])[0][0])
+        # does the new cut cut off the LP point?  (t_LP < q - l.x_LP)
+        lhs = r.x[t] + float(np.concatenate([lcs[sched], lws[sched]]) @ xlp)
+        if lhs < q - 1e-6 * max(1.0, abs(q)):
+            cut(lcs, lws, q); scen.append((lcs, lws)); qs.append(q)
+            a = alpha
+        elif a > 0:
+            a = 0.0                                     # mis-price: next step separates at x_LP itself
+            continue
+        else:                                           # Kelley step adds nothing: LP is exact
+            ub_best = min(ub_best, lb); break
+    if centre is not None:
+        act = [q - float(np.concatenate([lc[sched], lw[sched]]) @ centre) for (lc, lw), q in zip(scen, qs)]
+        top = max(act)
+        binding = [sc for sc, v in zip(scen, act) if v >= top - 1e-6 * max(1.0, abs(top))]
+        # keep the scenarios that support the centre (the cuts active there) -- they are what the master needs
+        tight = sorted(range(len(scen)), key=lambda k: -act[k])[:max(len(binding), 2 * len(sched))]
+        binding = [scen[k] for k in tight]
     return ub_best, binding
 
 

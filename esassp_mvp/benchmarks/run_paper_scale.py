@@ -30,7 +30,7 @@ inst = paper_instance(kind, I, beds=beds, cost=cost, seed=seed)
 acc = {} if ver == "v1" else dict(polish=True, w_cuts="own", checkpoint=str(out / f"{tag}.ck.pkl"))
 if ver == "v1":
     acc = dict(polish=False, w_cuts="all")
-p = Params(n_scenarios=50, time_limit=secs, master_time=min(600.0, secs / 2), gap=1e-3, master_gap=0.01, threads=1, seed=seed, eps_d=50.0, eps_l=5.0, log=log, solver_log=True, max_new_scenarios=cap, **acc)
+p = Params(n_scenarios=50, time_limit=secs, master_time=min(600.0, secs / 2), gap=1e-3, master_gap=0.01, threads=1, seed=seed, eps_d=50.0, eps_l=5.0, log=log, solver_log=True, max_new_scenarios=cap, polish_time=(600.0 if model == "DRO-M" else 300.0), **acc)
 log(f"start {tag}: I={inst.I} B={inst.B} time_limit={secs}")
 t = time.time()
 res = solve(inst, model, p, downstream=down, scheduling=sched)
