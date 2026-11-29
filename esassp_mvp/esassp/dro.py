@@ -606,7 +606,10 @@ def solve_dro(inst: Instance, kind: str = "M", params: Params = Params(), downst
         if do_polish and gap_of() > params.gap and remaining > 5:
             deadline = min(t0 + params.time_limit, tp + params.polish_time)
             sg = _sig(sol)
-            if params.polish_mode == "exact":
+            worth = params.polish_window is None or not np.isfinite(UB) or ub_true <= (1 + params.polish_window) * UB
+            if params.polish_mode == "exact" and not worth:
+                pass                                       # cheap UB far above the incumbent: exact value not worth it
+            elif params.polish_mode == "exact":
                 if sg not in values:                       # exact value outside the master; the master is untouched
                     values[sg] = plan_value(M, sol, deadline)
                     if values[sg] < UB:

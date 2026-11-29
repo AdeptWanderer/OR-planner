@@ -59,7 +59,7 @@ if ver == "v3":
     lbf = out / "init_lb.json"
     init_lb = json.load(open(lbf)).get(f"{pre}_{model}") if lbf.exists() else None
     acc = dict(polish=True, polish_mode="exact", warm_start=False, w_cuts="own", checkpoint=str(out / f"{tag}.ck.pkl"),
-               seed_plans=seeds, init_lb=init_lb)
+               seed_plans=seeds, init_lb=init_lb, polish_window=0.15)
 if ver == "paper":
     # paper-faithful Algorithm 1: UB from the master's own multipliers (step 4.4), all-sample DRO-W cuts, each master
     # solved (near) to optimality (paper: epsilon "could be set to zero"; CPLEX default MIP gap 1e-4), checkpointed

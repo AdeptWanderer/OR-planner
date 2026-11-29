@@ -26,6 +26,7 @@ class Params:
     polish: bool = True                   # DRO: exact UB of each new plan
     polish_mode: str = "exact"            # "exact": value computed outside the master (master untouched);
                                           # "lp": fixed-plan C&CG on the master (adds its scenarios to the master)
+    polish_window: float | None = None   # "exact": only evaluate plans whose cheap (step 4.4) UB <= (1 + window) * UB
     warm_start: bool = False              # "lp" mode only: complete MIP start (HiGHS 1.16 mishandles it at scale)
     seed_plans: Any = None                # DRO: plans (e.g. the SP solution) whose exact value seeds the UB
     init_lb: float | None = None          # DRO: a lower bound known from an earlier valid run

@@ -327,3 +327,10 @@ def test_init_lb_is_respected_and_still_valid():
     opt = solve_dro(inst, "M", dataclasses.replace(FASTP, polish=False)).objective
     r = solve_dro(inst, "M", dataclasses.replace(FASTP, init_lb=0.9 * opt, max_iter=1))
     assert r.history[0]["lb"] >= 0.9 * opt - 1e-9
+
+
+def test_polish_window_keeps_optimum():
+    inst = tiny(2, 8)
+    a = solve_dro(inst, "W", dataclasses.replace(FASTP))
+    b = solve_dro(inst, "W", dataclasses.replace(FASTP, polish_window=0.0))
+    assert b.objective == pytest.approx(a.objective, rel=1e-5)
