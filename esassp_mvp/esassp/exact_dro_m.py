@@ -247,7 +247,8 @@ def y_of(inst: Instance, sol: Solution, nd: int) -> np.ndarray:
 def solve_exact_dro_m(inst: Instance, params: Params = Params(), time_limit: float = 3600.0, gap: float = 1e-4,
                       checkpoint: Optional[str] = None, log=print, kelley_time: float = 900.0,
                       seed_plans: Optional[List[Solution]] = None, max_iter: int = 10_000,
-                      init_pool: Optional[List[Tuple[np.ndarray, np.ndarray]]] = None, master_gap: float = 1e-7) -> dict:
+                      init_pool: Optional[List[Tuple[np.ndarray, np.ndarray]]] = None, master_gap: float = 1e-7,
+                      embed_k: int = 0, embed_within: float = 0.03) -> dict:
     """Benders on the exchangeable reformulation: LB = master bound (exact BC tables + downstream cuts), UB = exact value
     of each master plan (table BC + stabilised-Kelley downstream upper bound).  Checkpointed every iteration."""
     import os, pickle
@@ -255,7 +256,7 @@ def solve_exact_dro_m(inst: Instance, params: Params = Params(), time_limit: flo
     check_exchangeable(inst)
     nd = int(max(b.day for b in inst.blocks)) + 1
     W, starts = bc_tables(inst, params, with_starts=True)
-    st = dict(cuts=[], dists=[], pool=[], lb=-np.inf, ub=np.inf, best=None, hist=[], elapsed=0.0, seen={})
+    st = dict(cuts=[], dists=[], emb=[], pool=[], lb=-np.inf, ub=np.inf, best=None, hist=[], elapsed=0.0, seen={})
     if checkpoint and os.path.exists(checkpoint):
         st = pickle.load(open(checkpoint, "rb"))
         log(f"[X] resumed: LB {st['lb']:.2f} UB {st['ub']:.2f} cuts {len(st['cuts'])} dists {len(st['dists'])} "
@@ -317,6 +318,41 @@ def solve_exact_dro_m(inst: Instance, params: Params = Params(), time_limit: flo
     for h, g, y0 in st["cuts"]:
         add_cut(h, g, y0)
 
+    def add_embedded(D: Dist):
+        """theta >= E_D[Q(y, l)] + sum_i sigma_i(y) pen_i(D), represented exactly (one excess variable per scenario, day, unit):
+        a valid lower bound on the bounded worst case for every y, convex and exact in y -- stronger than its linearisations."""
+        c = inst.costs
+        pen = mean_penalty(inst, D)
+        row = {theta: 1.0}
+        for (i, d), j in Y.items():
+            if abs(pen[i]) > 1e-12:
+                row[j] = row.get(j, 0.0) - float(pen[i])
+        for sidx in range(len(D.w)):
+            for unit, cap, cc in (("c", inst.icu_beds, c.c_icu), ("w", inst.ward_beds, c.c_ward)):
+                for t in range(inst.T):
+                    occ: Dict[int, float] = {}
+                    for (i, d), j in Y.items():
+                        lc, lw = int(D.lc[sidx, i]), int(D.lw[sidx, i])
+                        inside = (d <= t < d + lc) if unit == "c" else (d + lc <= t < d + lc + lw)
+                        if inside:
+                            occ[j] = 1.0
+                    if not occ or len(occ) <= cap[t]:
+                        continue                                        # can never exceed capacity
+                    e = m.var(0.0, INF, 0.0)
+                    occ[e] = -1.0
+                    m.add(occ, hi=float(cap[t]))                        # e >= occ - cap
+                    row[e] = -float(D.w[sidx] * cc)
+        m.add(row, lo=0.0)
+
+    def top_k(D: Dist, k: int) -> Dist:
+        o = np.argsort(-D.w)[:k]
+        return Dist(D.w[o] / D.w[o].sum(), D.lc[o], D.lw[o], tag=D.tag + f"-top{k}")
+    if embed_k and not st["emb"] and st["dists"]:          # resumed from a run without embedding: the seed plans' distributions
+        for D in st["dists"][:2]:
+            st["emb"].append(top_k(D, embed_k))
+    for D in st["emb"]:
+        add_embedded(D)
+
     def gap_of():
         return (st["ub"] - st["lb"]) / max(abs(st["ub"]), 1e-9) if np.isfinite(st["ub"]) else np.inf
 
@@ -350,13 +386,17 @@ def solve_exact_dro_m(inst: Instance, params: Params = Params(), time_limit: flo
                 st["cuts"].append((h, g, y0)); add_cut(h, g, y0); n_new += 1
         val = first_stage_cost(inst, sol) + bc_ex + dn_ub
         st["seen"][key] = val
+        if embed_k and dists and val <= min(st["ub"], val) * (1 + embed_within):
+            for D in dists:
+                Dk = top_k(D, embed_k); st["emb"].append(Dk); add_embedded(Dk)
+            log(f"[X]   embedded {len(dists)} distributions (top {embed_k} scenarios each), total {len(st['emb'])}")
         log(f"[X]   {tag}: {int(sched.sum())} surg  value {val:.2f}  (BC table {bc_tab:.2f} exact {bc_ex:.2f}; down Kelley UB "
             f"{dn_ub:.2f} primal {lpv:.2f}, {time.time() - tk:.0f}s)  +{n_new} cuts")
         if val < st["ub"]:
             st["ub"], st["best"] = val, sol
         return val, n_new
 
-    if not st["hist"] and seed_plans:
+    if seed_plans:
         for k, sp in enumerate(seed_plans):
             # move the seed plan onto the canonical labelling and table start times (value can only improve)
             y0 = y_of(inst, sp, nd)

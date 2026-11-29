@@ -10,3 +10,4 @@ benchmarks/sync.out
 benchmarks/paper_budget.jsonl
 .sync-worktree/
 esassp_mvp/benchmarks/paper_scale/*_exact.log
+esassp_mvp/benchmarks/paper_scale/*_localsearch.log
