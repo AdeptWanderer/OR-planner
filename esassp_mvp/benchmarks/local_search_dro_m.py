@@ -14,6 +14,7 @@ from esassp.subproblems import down_sub
 from eval_paper_scale import solution_of
 
 secs = float(sys.argv[1]) if len(sys.argv) > 1 else 6600
+TOP = int(sys.argv[2]) if len(sys.argv) > 2 else 4
 D = Path(__file__).resolve().parent / "paper_scale"
 inst = paper_instance("R", 70, beds="(10,7)", cost=1, seed=1)
 W, starts = bc_tables(inst, Params(), with_starts=True)
@@ -81,18 +82,28 @@ while time.time() - t0 < secs:
             if best_C[(t, d1)] > 0: moves.append(("drop", t, d1, None))
             for d2 in range(nd):
                 if d2 != d1 and best_C[(t, d1)] > 0 and best_C[(t, d2)] < bmap[(t, d2)].K: moves.append(("move", t, d1, d2))
+    for d in range(nd):                                   # same-day swaps: one surgery of type t1 out, one of type t2 in
+        for t1, ids1 in by_t.items():
+            if best_C[(t1, d)] == 0: continue
+            for t2, ids2 in by_t.items():
+                if t2 == t1 or best_C[(t2, d)] >= bmap[(t2, d)].K: continue
+                if sum(best_C[(t2, dd)] for dd in range(nd)) >= len(ids2): continue
+                moves.append(("swap", (t1, t2), d, d))
     scored = []
     for mv in moves:
         if time.time() - t0 > secs: break
         kind, t, d1, d2 = mv
         C2 = dict(best_C)
-        if d1 is not None: C2[(t, d1)] -= 1
-        if d2 is not None: C2[(t, d2)] += 1
+        if kind == "swap":
+            C2[(t[0], d1)] -= 1; C2[(t[1], d2)] += 1
+        else:
+            if d1 is not None: C2[(t, d1)] -= 1
+            if d2 is not None: C2[(t, d2)] += 1
         scored.append((screen(C2, phi_t, zeta_t), mv, C2))
     scored.sort(key=lambda z: z[0])
     log(f"sweep: {len(scored)} neighbours screened; best screen {scored[0][0]:.2f} ({scored[0][1]}) vs incumbent {best:.2f}")
     improved = False
-    for sv, mv, C2 in scored[:4]:
+    for sv, mv, C2 in scored[:TOP]:
         v, ce2 = full_eval(C2)
         log(f"  {mv}: screen {sv:.2f}  exact UB {v:.2f}")
         if v < best - 1e-6:
