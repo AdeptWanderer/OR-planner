@@ -274,4 +274,7 @@ def down_sub(inst: Instance, sol: Solution, phi: Optional[np.ndarray] = None, ze
     for i, a in pats:
         cst, tm = lc_expr[i]; lc[i] = int(round(cst + sum(cf * r.x[j] for j, cf in tm.items())))
         cst, tm = lw_expr[i]; lw[i] = int(round(cst + sum(cf * r.x[j] for j, cf in tm.items())))
-    return float(-r.obj + const), lc, lw
+    # value from the dual bound: if the time limit stops the MIP early, -bound still over-estimates the max, so every
+    # upper bound built on it stays valid (at optimality bound = obj to 1e-7)
+    v = -r.bound if np.isfinite(r.bound) else -r.obj
+    return float(max(v, -r.obj) + const), lc, lw
