@@ -153,3 +153,21 @@ Status: **=** same as the paper · **≈** equivalent form · **≠** deliberate
   ~8k controllable cost; the DRO-M 8.2 % gap (29k) exceeds it several times. The weak side is the DRO lower bound.
 * Iteration-count gap (paper DRO-M: 10 iterations) remains unexplained after ruling out master tolerance, solver and multiplier bounds; given the
   bed-pressure evidence above, an instance-convention difference (supports/means) is the most likely cause.
+
+**SP volume on two more paper settings** (R-70, SP, HiGHS 1 thread, 6 900 s, `benchmarks/paper_scale/R70_5-2_c1_s1_SP.json`, `R70_10-7_c2_s1_SP.json`):
+
+| Setting | Ours (gap) | Paper Table 1 |
+|---|---|---|
+| Cost 1, (10,7) | 65 (0.44 %) | 65 |
+| Cost 1, (5,2) | **49** (0.22 %) | 50 |
+| Cost 2, (10,7) | **70** (0.15 %, nothing postponed) | 62 |
+
+* (5,2) matches (±1, within the gap). This is a second independent check that the bed-capacity side of our instance is right.
+* Cost 2 does not match, and the paper's own table cannot be right under the costs it states. Cost 2 changes only c^o: 26 → 100 $/min.
+  c^g = c^w = c^o/1.5 and c_{i,b} = α c^o (eq. 30) all scale with it; only the $1 000 bed-day cost is fixed.
+  * **Without downstream**, every term is proportional to c^o. The Cost 2 objective is then exactly 3.85 × the Cost 1 objective, so the optimal plans
+    must be identical. The paper's "w/o down" rows nevertheless differ between costs: Case SP 40 → 36, Case DRO-M 29 → 25, M DRO-M 68 → 67.
+  * **With downstream**, beds become relatively 3.85× cheaper, so volume should rise or stay the same (ours: 65 → 70). The paper reports it
+    falling (R SP 65 → 62, Case 28 → 25).
+  * Either the paper's Cost 2 differs from what §6.1 says (e.g. c^g or c_{i,b} not scaled), or its runs stopped at a time or gap limit.
+    We implement Cost 2 exactly as written. We therefore report Cost 2 differences as a **paper inconsistency**, not as our error.
