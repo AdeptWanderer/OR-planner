@@ -95,7 +95,8 @@ class Model:
 
     # ------------------------------------------------------------ solving
     def solve(self, time_limit: float = 60.0, gap: float = 1e-4, threads: int = 1, log: bool = False, abs_gap: float = 1e-6,
-              start: Optional[Sequence[float]] = None, bounds: Optional[Dict[int, Tuple[float, float]]] = None) -> MilpResult:
+              start: Optional[Sequence[float]] = None, bounds: Optional[Dict[int, Tuple[float, float]]] = None,
+              presolve: Optional[str] = None) -> MilpResult:
         """``start``: a *complete* primal vector used as MIP start (rejected unless it is feasible to 1e-6 -- a partial
         hint was once accepted by HiGHS as an invalid incumbent).  ``bounds``: temporary {col: (lb, ub)} overrides."""
         h = highspy.Highs()
@@ -107,6 +108,8 @@ class Model:
         h.setOptionValue("time_limit", float(max(time_limit, 0.05)))
         h.setOptionValue("mip_rel_gap", float(gap))
         h.setOptionValue("mip_abs_gap", float(abs_gap))
+        if presolve is not None:
+            h.setOptionValue("presolve", presolve)
         lp = highspy.HighsLp()
         n, m = self.n_vars, self.n_rows
         lp.num_col_, lp.num_row_ = n, m
@@ -146,10 +149,12 @@ class Model:
             obj = info.objective_function_value if has else float("inf")
             bound = obj if has else -float("inf"); g = 0.0
         if self.start_used and has and abs(obj - float(np.dot(lp.col_cost_, x))) > 1e-6 * max(1.0, abs(obj)):
-            # HiGHS 1.16 sometimes returns an accepted MIP start unchanged with a wrong (too low) objective and dual
-            # bound: discard that run and solve again without the start
+            # HiGHS 1.16: an accepted MIP start is evaluated "in the reduced space" (after presolve) and can get an
+            # objective below c.x; HiGHS then prunes with that wrong value and its dual bound is NOT valid (seen: C&CG
+            # converging to a worse plan).  Discard the run and solve again without the start.
             self.n_bad_start = getattr(self, "n_bad_start", 0) + 1
-            r = self.solve(time_limit=max(time_limit - dt, 1.0), gap=gap, threads=threads, log=log, abs_gap=abs_gap)
+            r = self.solve(time_limit=max(time_limit - dt, 1.0), gap=gap, threads=threads, log=log, abs_gap=abs_gap,
+                           presolve=presolve)
             r.time += dt
             return r
         return MilpResult(st, float(obj), float(bound), x, dt, float(g))
