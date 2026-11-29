@@ -214,7 +214,10 @@ code with tolerance 1e-6: 349 216.06, the same value.
 gets a full Kelley evaluation. The path went 357 608 (59) → 356 721 (59) → 354 357 (57) → 352 827 (56) → 351 037 (55) → 349 744 (54) →
 **349 216 (53)**. The 53-plan schedules no CARD and no GYN, and 4 of 7 VASCULAR patients.
 
-* **Gap:** (349 216.06 − 337 286.54) / 349 216.06 = **3.42 %**.
+* **Independent certificate of the UB.** The older fixed-plan C&CG (`solve_dro(..., fixed=plan53)`, polish off, no Kelley) converges in
+  844 iterations / 26 min to LB = UB = 349 216.0568 (`R70_10-7_c1_s1_DRO-M_best53_ccg_fixed.json`). A 200-iteration run had bracketed it at
+  344 183 ≤ 349 216 ≤ 355 757.
+* **Gap:** (349 216.06 − 337 286.54) / 349 216.06 = **3.42 %**, proven: both bounds come from valid, independently checked computations.
 * **Volumes:** the paper's DRO-M plan has 54 surgeries; our best plan now has 53 (it had 59).
 * **Out of sample, Δ = 0:** short of ICU beds on 0.4 % of days, ward 2.3 % (paper 3 % / 8 %); mean total cost 330 531 (SP plan 317 721).
 

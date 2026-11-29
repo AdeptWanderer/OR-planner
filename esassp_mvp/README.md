@@ -272,7 +272,7 @@ an **exact reformulation**, so it is not the paper's Algorithm 1:
 | Case-5 (5,2) | same optimum as C&CG: 193 988.80 |
 | Case-10 (5,2) | same optimum as C&CG: 186 709.63 (exact: about 2 min; C&CG: 812 s) |
 | Case-10 (10,7), 300 s each | same UB 175 789.27; LB 175 418 (exact) vs 175 019 (C&CG) |
-| R-70 (10,7) Cost 1 | **LB 337 287** after 14 iterations / 1.9 h (C&CG: 328 309 after 35 iterations). A local search (`benchmarks/local_search_dro_m.py`: move, add, drop or same-day swap, screened with a valid cheap UB) found the 53-surgery plan **349 216.06**, re-verified by `benchmarks/verify_dro_m_plan.py`. Proven gap **3.42 %** (was 8.19 %). |
+| R-70 (10,7) Cost 1 | **LB 337 287** after 14 iterations / 1.9 h (C&CG: 328 309 after 35 iterations). A local search (`benchmarks/local_search_dro_m.py`: move, add, drop or same-day swap, screened with a valid cheap UB) found the 53-surgery plan **349 216.06**, re-verified by `benchmarks/verify_dro_m_plan.py` and certified independently by fixed-plan C&CG (LB = UB = 349 216.06, 844 iterations). Proven gap **3.42 %** (was 8.19 %). |
 
 Out of sample at Δ = 0, the 53-surgery plan runs short of ICU beds on 0.4 % of days and of ward beds on 2.3 % (paper DRO-M: 3 % / 8 %),
 at a mean cost of 330 531. At Δ = 0.5 the shares are 8.6 % / 14.8 %, at 333 744.
