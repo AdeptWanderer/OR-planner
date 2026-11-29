@@ -1,0 +1,262 @@
+<title>Surgery Planning, Simply</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a short talk in eight cards; each card = one idea, one picture, one "say it like this" line. */
+:root {
+  --bg: #f4f6f7; --card: #ffffff; --ink: #18222c; --muted: #5a6573; --rule: #d9dfe4; --soft: #edf1f3;
+  --or: #0b7a75; --late: #b8660f; --over: #c0333b; --icu: #2f5fa8; --ward: #7a4f9c; --good: #2e7d4f;
+  --say: rgba(11,122,117,.10);
+  --font: "Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #10161c; --card: #172029; --ink: #e6ebef; --muted: #9aa6b3; --rule: #2b3643; --soft: #1d2731;
+  --or: #3cc5bd; --late: #e7a552; --over: #ff6f76; --icu: #79a6ec; --ward: #bb94dc; --good: #6fcf97; --say: rgba(60,197,189,.14); color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #10161c; --card: #172029; --ink: #e6ebef; --muted: #9aa6b3; --rule: #2b3643; --soft: #1d2731;
+  --or: #3cc5bd; --late: #e7a552; --over: #ff6f76; --icu: #79a6ec; --ward: #bb94dc; --good: #6fcf97; --say: rgba(60,197,189,.14); color-scheme: dark }
+body { background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 18px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 32px 64px; }
+main { max-width: 820px; margin: 0 auto; display: grid; gap: 28px; }
+h1 { font-size: clamp(1.8rem, 5vw, 2.5rem); line-height: 1.15; margin: 0; text-wrap: balance; }
+h2 { font-size: 1.35rem; margin: 0; text-wrap: balance; }
+p { margin: 0; max-width: 62ch; }
+.muted { color: var(--muted); }
+.card { background: var(--card); border: 1px solid var(--rule); border-radius: 12px; padding: 22px; display: grid; gap: 14px; min-width: 0; }
+.tag { font-family: var(--mono); font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.say { background: var(--say); border-radius: 10px; padding: 12px 14px; font-size: 1.02rem; }
+.say::before { content: "Say it like this"; display: block; font-family: var(--mono); font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; color: var(--or); margin-bottom: 2px; }
+.eq { font-family: var(--mono); font-size: .92rem; background: var(--soft); border-radius: 8px; padding: 10px 12px; overflow-x: auto; white-space: nowrap; }
+.eq b { color: var(--or); font-weight: 500; }
+svg { display: block; width: 100%; height: auto; }
+svg text { font-family: var(--font); font-size: 13px; fill: var(--muted); }
+.three { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+.who { border: 1px solid var(--rule); border-radius: 10px; padding: 14px; display: grid; gap: 6px; min-width: 0; }
+.who h3 { margin: 0; font-size: 1.05rem; }
+.who .face { font-size: 1.6rem; line-height: 1; }
+.btns { display: flex; gap: 8px; flex-wrap: wrap; }
+button { font: inherit; font-size: .95rem; background: var(--soft); color: var(--ink); border: 1px solid var(--rule); border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+button[aria-pressed="true"] { border-color: var(--or); color: var(--or); font-weight: 700; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--or); outline-offset: 2px; }
+input[type=range] { width: 100%; accent-color: var(--or); }
+.ctl { display: grid; gap: 4px; font-size: .95rem; }
+.ctl label { display: flex; justify-content: space-between; color: var(--muted); }
+.ctl output { font-family: var(--mono); color: var(--ink); }
+.nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.num { border: 1px solid var(--rule); border-radius: 8px; padding: 8px 10px; }
+.num .k { font-size: .82rem; color: var(--muted); display: block; }
+.num .v { font-family: var(--mono); font-size: 1.15rem; }
+.game { display: grid; gap: 10px; }
+.bubble { border-radius: 10px; padding: 10px 12px; max-width: 46ch; }
+.bubble.p { background: var(--say); justify-self: start; }
+.bubble.m { background: rgba(192,51,59,.12); justify-self: end; }
+.bubble b { display: block; font-size: .78rem; font-family: var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+dl { margin: 0; display: grid; gap: 8px; }
+dt { font-weight: 700; }
+dd { margin: 0 0 4px; color: var(--muted); }
+.script { border: 2px solid var(--or); border-radius: 12px; padding: 18px; display: grid; gap: 8px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .88rem; color: var(--muted); }
+.legend i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+</style>
+
+<main>
+<header style="display:grid;gap:10px">
+  <div class="tag">A paper on hospital planning, explained in eight steps</div>
+  <h1>How do you plan a week of surgeries when you can't predict the future?</h1>
+  <p class="muted">Based on Shehadeh, Tsang, Padman &amp; Kilic (2026). Each step has one idea, one picture and one sentence you can repeat to someone else.</p>
+</header>
+
+<section class="card">
+  <div class="tag">Step 1 · The job</div>
+  <h2>Every week, a hospital fills its operating rooms</h2>
+  <p>There is a list of patients waiting for planned (non-emergency) surgery. Before the week starts, someone decides: <b>who</b> gets operated on, in <b>which room</b> and on <b>which day</b>, in <b>what order</b>, and at <b>what time</b>. Patients who don't fit are moved to a later week.</p>
+  <div class="say">"It's a big weekly timetable: patients go into operating-room slots, a bit like booking meetings into meeting rooms."</div>
+</section>
+
+<section class="card">
+  <div class="tag">Step 2 · Problem one</div>
+  <h2>Nobody knows exactly how long a surgery will take</h2>
+  <p>If a surgery runs long, the next patient waits and the staff work overtime. If it runs short, the expensive room sits empty. Drag the slider to see one room's day.</p>
+  <div class="ctl"><label for="speed"><span>How long the surgeries actually took</span><output id="speed-o"></output></label><input id="speed" type="range" min="70" max="140" step="5" value="100"></div>
+  <div class="legend"><span><i style="background:var(--or)"></i>surgery</span><span><i style="background:var(--late)"></i>next patient kept waiting</span><span><i style="background:var(--soft);border:1px solid var(--rule)"></i>room empty</span><span><i style="background:var(--over)"></i>overtime after 5 pm</span></div>
+  <svg id="day" viewBox="0 0 760 120" role="img" aria-label="one operating room's day"></svg>
+  <div class="nums" id="day-n"></div>
+  <div class="eq">room cost = <b>overtime</b> + <b>empty-room time</b> + <b>patients kept waiting</b></div>
+  <div class="say">"Surgeries rarely run to the minute. Running late costs overtime, running early wastes the room, and either way you pay."</div>
+</section>
+
+<section class="card">
+  <div class="tag">Step 3 · Problem two</div>
+  <h2>After surgery, patients need a bed, and beds run out</h2>
+  <p>Most heart-surgery patients spend a few days in intensive care, then a few days on a normal ward. Nobody knows exactly how many. If too many patients need intensive care on the same day, there is no bed: surgeries get cancelled or patients go elsewhere. Weekends have fewer staffed beds.</p>
+  <p class="muted" style="font-size:.9rem">An example week:</p>
+  <svg id="beds" viewBox="0 0 760 200" role="img" aria-label="beds needed each day of an example week"></svg>
+  <div class="legend"><span><i style="background:var(--icu)"></i>patients in intensive care</span><span><i style="background:var(--over)"></i>more patients than beds</span><span>dashed line: beds available</span></div>
+  <div class="eq">bed cost = <b>$1,000</b> × (patients without a bed, counted per day)</div>
+  <div class="say">"Planning the operating rooms alone isn't enough. If you book too many big surgeries early in the week, the intensive-care unit overflows by Thursday."</div>
+</section>
+
+<section class="card">
+  <div class="tag">Step 4 · The goal</div>
+  <h2>Find the timetable with the lowest total cost</h2>
+  <div class="eq">total cost = <b>cost of the booking</b> (incl. postponing patients) + <b>room cost</b> + <b>bed cost</b></div>
+  <p>The hard part: the last two numbers depend on the future. So the question becomes: <i>which future do you plan for?</i></p>
+  <div class="say">"You have to choose the timetable today, but you only find out its real cost next week."</div>
+</section>
+
+<section class="card">
+  <div class="tag">Step 5 · Three attitudes to the unknown</div>
+  <h2>The paper compares three planners</h2>
+  <p>Think of packing for a trip when you don't know the weather.</p>
+  <div class="three">
+    <div class="who"><span class="face" aria-hidden="true">📚</span><h3>The historian (SP)</h3><p>Looks at 50 past weeks and plans for the <b>average</b> of them.</p><p class="muted">Packs for typical weather. Great if next week looks like the past.</p></div>
+    <div class="who"><span class="face" aria-hidden="true">🛡️</span><h3>The cautious planner (DRO-M)</h3><p>Only trusts two facts: the <b>average</b> length and the <b>normal range</b>. Plans for the worst week that still fits those facts.</p><p class="muted">Packs for the worst weather that could match the forecast.</p></div>
+    <div class="who"><span class="face" aria-hidden="true">⚖️</span><h3>The middle ground (DRO-W)</h3><p>Trusts the past weeks, but allows next week to be <b>somewhat different</b> from them, up to a set amount.</p><p class="muted">Packs for past weather, plus a margin for surprises.</p></div>
+  </div>
+  <div class="eq">historian: plan for <b>the average past week</b> &nbsp;·&nbsp; cautious: plan for <b>the worst believable week</b></div>
+  <div class="say">"One planner trusts history, one prepares for the worst believable case, and one sits in between."</div>
+</section>
+
+<section class="card">
+  <div class="tag">Step 6 · What changes in practice</div>
+  <h2>Cautious planners book fewer patients, and the beds overflow less</h2>
+  <p>Pick a planner to see how many of 70 waiting patients it booked in the paper's experiment (Table 1, "R-70" data, normal bed numbers).</p>
+  <div class="btns" id="who-btns"><button type="button" data-k="sp" aria-pressed="true">Historian (SP)</button><button type="button" data-k="w" aria-pressed="false">Middle ground (DRO-W)</button><button type="button" data-k="m" aria-pressed="false">Cautious (DRO-M)</button></div>
+  <svg id="vol" viewBox="0 0 760 120" role="img" aria-label="patients booked out of 70"></svg>
+  <p id="who-txt"></p>
+  <div class="say">"The cautious plans operate on about 10 fewer patients a week, but they run out of intensive-care beds much less often. The historian books more patients and gambles on the beds."</div>
+</section>
+
+<section class="card">
+  <div class="tag">Step 7 · How the computer finds the plan</div>
+  <h2>A game between the planner and "Bad Luck"</h2>
+  <p>There are far too many possible futures to check one by one. So the computer plays a game. Press <b>Next</b>.</p>
+  <div class="btns"><button type="button" id="g-next">Next ▶</button><button type="button" id="g-reset">Start over</button></div>
+  <div class="game" id="game"></div>
+  <svg id="band" viewBox="0 0 760 150" role="img" aria-label="floor and ceiling closing in"></svg>
+  <p class="muted" style="font-size:.9rem">Picture for illustration only: the shape is typical, the heights are not measured values.</p>
+  <div class="eq"><b>floor</b> = no plan can be cheaper than this &nbsp;·&nbsp; <b>ceiling</b> = our best plan costs at most this &nbsp;·&nbsp; done when they meet</div>
+  <div class="say">"The computer keeps proposing a timetable, then plays devil's advocate to find the worst surprise for it, then fixes the timetable. It stops when the devil's advocate has nothing new to say."</div>
+</section>
+
+<section class="card">
+  <div class="tag">Step 8 · Where we are</div>
+  <h2>Rebuilding the paper's results, honestly</h2>
+  <p>We rebuilt all three planners with free software and ran them on the paper's own data. The historian's plan matches the paper exactly (65 patients). The cautious planners are harder: our solver is slower than the commercial one the paper used, so we are still closing the gap between floor and ceiling. Our best cautious plan so far books 55 patients; the paper's books 54.</p>
+  <div class="say">"We got the same answer as the paper for the simple model, and we're close on the cautious ones. They just take our free solver a lot longer."</div>
+</section>
+
+<section class="script">
+  <div class="tag">The 30-second version</div>
+  <p>"Hospitals plan surgeries a week ahead without knowing how long each operation will take or how long each patient will need an intensive-care bed. This paper builds a model that plans the operating rooms and the recovery beds together, and compares three attitudes to the unknown: plan for the average past week, plan for the worst believable week, or something in between. The cautious plans book a few fewer patients but avoid running out of beds. The computer finds them by repeatedly asking 'what's the worst that could happen to this plan?' and fixing the plan until no new worst case turns up."</p>
+</section>
+
+<section class="card">
+  <div class="tag">Words you may hear</div>
+  <dl>
+    <dt>Block</dt><dd>One operating room on one day, usually 8 hours.</dd>
+    <dt>Overtime / idle time</dt><dd>Minutes past the end of the day / minutes the room stands empty.</dd>
+    <dt>Downstream units</dt><dd>Where patients go after surgery: intensive care (ICU), then a normal ward.</dd>
+    <dt>Length of stay</dt><dd>Days a patient spends in the ICU or on the ward.</dd>
+    <dt>SP (stochastic programming)</dt><dd>Plan for the average over many past scenarios.</dd>
+    <dt>DRO (distributionally robust optimisation)</dt><dd>Plan for the worst scenario mix that is still believable. "-M" uses averages and ranges; "-W" stays close to past data.</dd>
+    <dt>Upper and lower bound</dt><dd>The ceiling and floor from step 7.</dd>
+  </dl>
+</section>
+</main>
+
+<script>
+// Step 2: one OR day (4 cases planned 8:00-17:00 with small buffers)
+(() => {
+  const plan = [90, 120, 60, 150], starts = [0, 100, 230, 300], L = 480;
+  const sp = document.getElementById("speed"), out = document.getElementById("speed-o");
+  function draw() {
+    const f = +sp.value / 100; out.textContent = sp.value + " % of planned";
+    const X = t => 20 + t / 600 * 720; let h = "", end = 0, wait = 0, over = 0;
+    for (let t = 0; t <= 600; t += 60) h += `<text x="${X(t)}" y="112" text-anchor="middle">${8 + t / 60}:00</text>`;
+    h += `<rect x="${X(0)}" y="30" width="${X(L) - X(0)}" height="50" fill="var(--soft)" stroke="var(--rule)" rx="6"/>`;
+    h += `<line x1="${X(L)}" x2="${X(L)}" y1="18" y2="92" stroke="var(--over)" stroke-width="2"/><text x="${X(L) + 4}" y="16" style="fill:var(--over)">5 pm</text>`;
+    plan.forEach((p, k) => {
+      const d = p * f, st = Math.max(starts[k], end); const w = Math.max(0, st - starts[k]); wait += w;
+      if (w > 0) h += `<rect x="${X(starts[k])}" y="22" width="${X(st) - X(starts[k])}" height="7" fill="var(--late)" rx="2"/>`;
+      end = st + d;
+      const inEnd = Math.min(end, Math.max(st, L));
+      h += `<rect x="${X(st)}" y="34" width="${Math.max(0, X(inEnd) - X(st))}" height="42" fill="var(--or)" rx="5"/>`;
+      if (end > L) h += `<rect x="${X(Math.max(st, L))}" y="34" width="${X(end) - X(Math.max(st, L))}" height="42" fill="var(--over)" rx="5"/>`;
+      h += `<text x="${(X(st) + X(end)) / 2}" y="60" text-anchor="middle" style="fill:#fff;font-weight:700">${k + 1}</text>`;
+    });
+    over = Math.max(0, end - L);
+    const idle = L - plan.reduce((a, p) => a + p * f, 0) + over;
+    document.getElementById("day").innerHTML = h;
+    document.getElementById("day-n").innerHTML =
+      [["overtime", Math.round(over) + " min"], ["room empty", Math.round(idle) + " min"], ["patients kept waiting", Math.round(wait) + " min"]]
+        .map(([k, v]) => `<div class="num"><span class="k">${k}</span><span class="v">${v}</span></div>`).join("");
+  }
+  sp.addEventListener("input", draw); draw();
+})();
+
+// Step 3: ICU beds over a week (fixed example)
+(() => {
+  const need = [3, 5, 6, 7, 6, 4, 3], beds = [5, 5, 5, 5, 5, 3, 3], days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const Y = v => 170 - v * 20, bw = 720 / 7; let h = "";
+  days.forEach((d, t) => {
+    const x = 20 + t * bw + bw * .2, w = bw * .6, ok = Math.min(need[t], beds[t]);
+    h += `<rect x="${x}" y="${Y(ok)}" width="${w}" height="${Y(0) - Y(ok)}" fill="var(--icu)" rx="3"/>`;
+    if (need[t] > beds[t]) h += `<rect x="${x}" y="${Y(need[t])}" width="${w}" height="${Y(beds[t]) - Y(need[t])}" fill="var(--over)" rx="3"/><text x="${x + w / 2}" y="${Y(need[t]) - 6}" text-anchor="middle" style="fill:var(--over);font-weight:700">+${need[t] - beds[t]}</text>`;
+    h += `<line x1="${x - 6}" x2="${x + w + 6}" y1="${Y(beds[t])}" y2="${Y(beds[t])}" stroke="var(--ink)" stroke-width="2" stroke-dasharray="5 3"/>`;
+    h += `<text x="${x + w / 2}" y="192" text-anchor="middle">${d}</text>`;
+  });
+  document.getElementById("beds").innerHTML = h;
+})();
+
+// Step 6: patients booked (paper Table 1, R column, Cost 1, (10,7) beds)
+(() => {
+  const D = { sp: [65, "The historian books 65 of 70 patients. In the paper's tests its plans run out of intensive-care or ward beds far more often than the cautious plans."],
+              w: [57, "The middle ground books 57. It gives up some bookings to leave room for surprises in surgery length and bed stays."],
+              m: [54, "The cautious planner books 54. It plans for the worst believable week, so it has the fewest bed shortages, and the most patients moved to a later week."] };
+  const btns = document.querySelectorAll("#who-btns button");
+  function show(k) {
+    btns.forEach(b => b.setAttribute("aria-pressed", b.dataset.k === k ? "true" : "false"));
+    const n = D[k][0], cell = 720 / 70; let h = "";
+    for (let i = 0; i < 70; i++) {
+      const x = 20 + (i % 35) * (cell * 2), y = 20 + Math.floor(i / 35) * 40;
+      h += `<circle cx="${x + 8}" cy="${y + 10}" r="8" fill="${i < n ? "var(--or)" : "var(--soft)"}" stroke="var(--rule)"/>`;
+    }
+    h += `<text x="20" y="112">${n} booked this week · ${70 - n} moved to a later week</text>`;
+    document.getElementById("vol").innerHTML = h;
+    document.getElementById("who-txt").textContent = D[k][1];
+  }
+  btns.forEach(b => b.addEventListener("click", () => show(b.dataset.k))); show("sp");
+})();
+
+// Step 7: planner vs bad luck (illustrative floor/ceiling, not measured numbers)
+(() => {
+  const S = [
+    ["p", "Planner", "Here is a timetable. I only know about an average week, so I booked lots of patients."],
+    ["m", "Bad Luck", "What if the first surgery in each room runs long, and three heart patients need intensive care for an extra day? Your plan would cost a fortune."],
+    ["p", "Planner", "Fair. Here is a new timetable that also survives that week. Its cost can't be lower than before, so the floor goes up."],
+    ["m", "Bad Luck", "Now try this one: the long cases come on Thursday, and the weekend has fewer beds."],
+    ["p", "Planner", "Covered too. My plan is more careful, so its worst case is cheaper: the ceiling comes down."],
+    ["m", "Bad Luck", "…I can't find a new surprise that hurts more than what you already planned for."],
+    ["p", "Planner", "Then floor and ceiling meet: this timetable is the best one for the worst believable week."]
+  ];
+  const floor = [283, 308, 316, 320, 328, 340, 345], ceil = [567, 504, 432, 418, 380, 358, 346];
+  let k = 0;
+  function draw() {
+    document.getElementById("game").innerHTML = S.slice(0, k + 1).map(([c, w, t]) => `<div class="bubble ${c}"><b>${w}</b>${t}</div>`).join("");
+    const n = Math.min(k + 1, floor.length), X = i => 60 + i * 110, Y = v => 130 - (v - 270) / (580 - 270) * 110;
+    let h = `<text x="10" y="${Y(560)}">high</text><text x="10" y="${Y(290)}">low</text>`;
+    const top = ceil.slice(0, n).map((v, i) => `${i ? "L" : "M"}${X(i)},${Y(v)}`).join(" ");
+    const bot = floor.slice(0, n).map((v, i) => `L${X(n - 1 - i)},${Y(floor[n - 1 - i])}`).join(" ");
+    h += `<path d="${top} ${bot} Z" fill="var(--say)"/>`;
+    h += `<path d="${top}" fill="none" stroke="var(--over)" stroke-width="3"/><path d="${floor.slice(0, n).map((v, i) => `${i ? "L" : "M"}${X(i)},${Y(v)}`).join(" ")}" fill="none" stroke="var(--good)" stroke-width="3"/>`;
+    h += `<text x="${X(n - 1) + 10}" y="${Y(ceil[n - 1]) + 4}" style="fill:var(--over);font-weight:700">ceiling</text><text x="${X(n - 1) + 10}" y="${Y(floor[n - 1]) + 4}" style="fill:var(--good);font-weight:700">floor</text>`;
+    document.getElementById("band").innerHTML = h;
+    document.getElementById("g-next").disabled = k >= S.length - 1;
+  }
+  document.getElementById("g-next").onclick = () => { k = Math.min(S.length - 1, k + 1); draw(); };
+  document.getElementById("g-reset").onclick = () => { k = 0; draw(); };
+  draw();
+})();
+</script>
