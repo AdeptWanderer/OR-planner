@@ -80,3 +80,36 @@ Read after the first version was built; the DOI of the article carries the suppl
 * Appendix G.4: DRO-M on R-70, Cost 1, (10,7): **10 iterations, 610 s** with the VIs (21 iterations, 4 435 s without); R-100 w/o VIs stops at iteration 5 with 47 % gap.
 * Table G.1: without SB constraints DRO R-70 times rise (Cost 1: 610 → 1 120 s); SP does not solve R-100 in 2 h without SB.
 * §6.1: N = 50 chosen by MCO (approximation gaps 1–5 %); (ε_d, ε_l) = (50, 5) by cross-validation.
+
+## 12. Paper → code audit (checked against the main text and mmc1.pdf on 2026-11-29)
+Status: **=** same as the paper · **≈** equivalent form · **≠** deliberate difference · **?** not verified.
+
+| Paper element | Code | Check (test) | Status |
+|---|---|---|---|
+| First stage X, eq. (2): assignment/postponement, position ordering, s ≤ L·occupied | `formulations.FirstStage._constraints` | `test_formulations.py`, `validate.py` | = |
+| BC recourse (4a)–(4e) | `formulations.add_bc_recourse`; closed form `evaluate.block_costs` | `test_core::test_closed_form_bc_equals_lp_of_constraints_4b_4e` | = |
+| Downstream recourse (5a)–(5e) (y, z eliminated) | `formulations.add_down_recourse`; `evaluate.down_cost` | `test_formulations.py`, `test_evaluate.py` | ≈ |
+| Only days t < T costed (Remark 3) | `evaluate.occupancy`, `down_cost` | `test_evaluate.py` | = |
+| SP = SAA extensive MILP, N = 50 | `sp.solve_sp` | `test_core::test_sp_milp_objective_equals_oracle` | = |
+| Ambiguity sets (7) mean-support | `dro.DROMaster(kind="M")` | `test_dro_properties::test_dro_m_fixed_solution_equals_moment_lp` | = |
+| Prop. 1 / (10): BC worst case, τ binary → box vertices | `subproblems.bc_sub` (enumeration ≤ 11, else dual MILP) | `test_core::test_bc_sub_milp_equals_enumeration` | ≈ |
+| Prop. 2 / (12)–(16): LOS worst case on monotone binaries (v, r, h) | `subproblems.down_sub` (R, H) | `test_core::test_down_sub_milp_equals_lattice_enumeration` | ≈ |
+| Wasserstein sets, Props. 4–6, (20)–(22), Algorithm 2 (mmc1) | `dro.DROMaster(kind="W")` | `test_core::test_dro_w_dual_value_equals_primal_transport_lp` | = (Alg. 2 confirmed) |
+| Prop. 8 bounds on ν, φ_W | `rho_hi`, `phiw_hi` (tighter: Lipschitz bound) | transport-LP tests | ≠ (tighter, valid) |
+| McCormick links (18c)–(18e) | `dro._mccormick` | strong-duality tests | = |
+| Algorithm 1 steps 1–5 (one d and one l scenario per iteration, UB of step 4.4) | `dro.solve_dro` with `polish=False` | `test_core::test_bounds_valid_every_iteration` | = |
+| Initial O = ∅ | we start with the nominal (mean) scenario | — | ≠ (harmless: any O gives a relaxation) |
+| Multi-cut (24)/(25) | `Params.multicut` | `test_core::test_toggles_do_not_change_dro_m_optimum` | = |
+| VI (26) / Prop. 7 bound on ρ | `Params.rho_bound` | same | = |
+| Symmetry breaking (27)–(29) | `FirstStage._symmetry` | `test_core::test_symmetry_breaking_keeps_optimum_when_scenarios_are_exchangeable` | = |
+| Termination (UB − LB)/UB ≤ ε, "ε could be zero" | `Params.gap` = 1e-3 | — | ≠ (we stop at 0.1 %) |
+| Master solved to optimality each iteration (CPLEX) | `Params.master_gap` (0.01 in v1/v2; 1e-4 in the "paper" run) | — | ≠ in v1/v2; ≈ in "paper" run |
+| R-I data: Mannino et al. (Tables G.6/G.7), 50 blocks; type counts by data share | `generator.PAPER_R`, `paper_instance("R", …)` | `test_paper_data.py` | = (main text §6.1 says R = Min & Yih; supplement headings say Mannino; we follow the supplement) |
+| Supports = 20 %/80 % quantiles | `generator._summary` | `test_paper_data.py` | = |
+| Cost 1 / Cost 2 (§6.1), c_ib by eq. (30), α = 0.5 | `generator.paper_instance(cost=…)` | `test_paper_data.py` | = |
+| Cost 3 / Cost 4 (appendix tables only) | — | — | ≠ not implemented (definitions not in our text) |
+| (10,7) and (5,2) beds, T = 7, L = 8 h | `paper_instance(beds=…)` | `test_paper_data.py` | = |
+| (ε_d, ε_l) = (50, 5) | benchmark params | — | = |
+| Out-of-sample: N′ = 10 000, Δ ∈ {0, 0.2, 0.5}, PE / ME (§6.4–6.6) | `evaluate.sample_scenarios`, `kpi.py`, `eval_paper_scale.py` | `test_evaluate.py` | = |
+| Times: mean of 5 random instances per setting, CPLEX 12.6.2, 16 cores | one instance (seed 1), HiGHS 1.16, 1 thread | — | ≠ |
+| Paper DRO-M R-70 Cost 1: 10 iterations, 610 s (App. G.4) | ours: ≥ 27 iterations, not converged in 2 h (v1, master gap 1 %) | "paper" run in progress | ? (open: is master tolerance the cause?) |

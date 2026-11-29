@@ -51,7 +51,11 @@ if ver == "v3":
     init_lb = json.load(open(lbf)).get(f"{pre}_{model}") if lbf.exists() else None
     acc = dict(polish=True, polish_mode="exact", warm_start=False, w_cuts="own", checkpoint=str(out / f"{tag}.ck.pkl"),
                seed_plans=seeds, init_lb=init_lb)
-p = Params(n_scenarios=50, time_limit=secs, master_time=min(600.0, secs / 2), gap=1e-3, master_gap=0.01, threads=1, seed=seed, eps_d=50.0, eps_l=5.0, log=log, solver_log=True, max_new_scenarios=cap, polish_time=(900.0 if ver == "v3" else (600.0 if model == "DRO-M" else 300.0)), **acc)
+if ver == "paper":
+    # paper-faithful Algorithm 1: UB from the master's own multipliers (step 4.4), all-sample DRO-W cuts, each master
+    # solved (near) to optimality (paper: epsilon "could be set to zero"; CPLEX default MIP gap 1e-4), checkpointed
+    acc = dict(polish=False, w_cuts="all", checkpoint=str(out / f"{tag}.ck.pkl"))
+p = Params(n_scenarios=50, time_limit=secs, master_time=(min(3000.0, secs) if ver == "paper" else min(600.0, secs / 2)), gap=1e-3, master_gap=(1e-4 if ver == "paper" else 0.01), threads=1, seed=seed, eps_d=50.0, eps_l=5.0, log=log, solver_log=True, max_new_scenarios=cap, polish_time=(900.0 if ver == "v3" else (600.0 if model == "DRO-M" else 300.0)), **acc)
 log(f"start {tag}: I={inst.I} B={inst.B} time_limit={secs}")
 t = time.time()
 res = solve(inst, model, p, downstream=down, scheduling=sched)
