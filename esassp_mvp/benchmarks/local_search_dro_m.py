@@ -103,7 +103,12 @@ while time.time() - t0 < secs:
     scored.sort(key=lambda z: z[0])
     log(f"sweep: {len(scored)} neighbours screened; best screen {scored[0][0]:.2f} ({scored[0][1]}) vs incumbent {best:.2f}")
     improved = False
-    for sv, mv, C2 in scored[:TOP]:
+    distinct, seen_v = [], set()                          # equal screens are usually equivalent plans (e.g. ENT moved between days)
+    for z in scored:
+        k = round(z[0], 2)
+        if k not in seen_v:
+            seen_v.add(k); distinct.append(z)
+    for sv, mv, C2 in distinct[:TOP]:
         v, ce2 = full_eval(C2)
         log(f"  {mv}: screen {sv:.2f}  exact UB {v:.2f}")
         if v < best - 1e-6:
