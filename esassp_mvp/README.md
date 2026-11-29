@@ -88,7 +88,7 @@ tests/            470 tests                    benchmarks/     experiment grid, 
 5. **Bounds**: LB = dual bound of the master, UB = master objective with the δ's replaced by the true separation values; stop at the target gap.
 6. **DRO-W**: one multiplier ν for the duration ball and one for the LOS ball; cuts for every (sample n, scenario r) share the recourse copy of r.
 
-## Validation (what the 470 tests check)
+## Validation (what the 480 tests check)
 
 * closed-form `Q^BC` equals the LP of (4b)–(4e) on random data; hand-computed waiting / overtime / idle / bed examples;
 * first-stage MILP solutions always pass the independent validator; recourse copies in the MILP equal the oracle for fixed (x, s);
@@ -241,7 +241,7 @@ Scripts: `benchmarks/run_paper_scale.py` (modes v1, v2, v3, paper, paper-neos, v
 | Model | Paper volume | Our best plan | Proven gap | Paper CPU (Table I.1) | Ours |
 |---|---|---|---|---|---|
 | SP | 65 | **65** | 0.44 % (HiGHS 1 thr, 2 h); 0.69 % (CPLEX 20.1 on NEOS, 4 thr, 2 h) | 2 932 s | not closed in 2 h |
-| DRO-M | 54 | **59** (a 55-surgery plan is only +0.1 % in DRO-M value) | 8.2 % | 610 s, 10 iterations | not closed in 7.6 h |
+| DRO-M | 54 | **53** (349 216; local search, verified) | **3.42 %** (exact solver, see below); C&CG: 8.2 % | 610 s, 10 iterations | not closed (C&CG 7.6 h + exact 1.9 h) |
 | DRO-W | 57 | **65** (the SP plan is the best DRO-W plan found) | 2.6 % | 1 622 s | not closed in 5.6 h |
 
 Out of sample (10 000 weeks, `best_plans_eval_R70.json`): share of days short of ICU / ward beds — SP 27 % / 21 %; DRO-M (59) 6.9 % / 8.5 %;
@@ -253,7 +253,32 @@ with HiGHS **and** with CPLEX (the two runs track within ~1.5 % at every iterati
 master tolerance, solver, multiplier bounds (identical to Prop. 5 / App. C.5). In our generator the DRO-M instance does not depend on the seed,
 so the paper's "five random instances" differ in something the supplement does not specify; the authors' instance files or logs would settle it.
 Our accelerations (exact plan values outside the master, seeded UB, carried LB, checkpoint/resume, per-sample DRO-W cuts, master pruning)
-give valid bounds and reach 8.2 % / 2.6 %; see `docs/NOTES.md` §12–13 and `docs/LEARNINGS.md`.
+give valid bounds and reach 8.2 % / 2.6 %; the exact DRO-M solver below takes DRO-M to 3.42 %; see `docs/NOTES.md` §12–13 and `docs/LEARNINGS.md`.
+
+### Exact DRO-M for exchangeable instances (`esassp/exact_dro_m.py`, `benchmarks/run_exact_dro_m.py`)
+
+In R (and Case) instances every surgery of a type has identical data and every block holds one type. Under the mean-support set this gives
+an **exact reformulation**, so it is not the paper's Algorithm 1:
+* **BC part:** the worst-case BC cost of a block, minimised over its start times, depends only on its count n. A table W[b][n] is computed
+  exactly (one LP over all 2^n duration vertices).
+* **Downstream part:** for any LOS distribution P, E_P[Q^down(y, l)] plus the bounded-multiplier (Prop. 5) price of P's mean deviations is
+  convex in the patient-day incidence y and never above the worst case. Each evaluated plan's worst-case distribution therefore gives a
+  globally valid Benders cut, tight at that plan.
+* **Master:** a small MILP over the patient-day binaries, block counts and θ, with the same symmetry breaking.
+  LB = master bound; UB = exact plan value (table BC + stabilised Kelley with dual-bound separation).
+
+| Check | Result |
+|---|---|
+| Case-5 (5,2) | same optimum as C&CG: 193 988.80 |
+| Case-10 (5,2) | same optimum as C&CG: 186 709.63 (exact: about 2 min; C&CG: 812 s) |
+| Case-10 (10,7), 300 s each | same UB 175 789.27; LB 175 418 (exact) vs 175 019 (C&CG) |
+| R-70 (10,7) Cost 1 | **LB 337 287** after 14 iterations / 1.9 h (C&CG: 328 309 after 35 iterations). A local search (`benchmarks/local_search_dro_m.py`: move, add, drop or same-day swap, screened with a valid cheap UB) found the 53-surgery plan **349 216.06**, re-verified by `benchmarks/verify_dro_m_plan.py`. Proven gap **3.42 %** (was 8.19 %). |
+
+Out of sample at Δ = 0, the 53-surgery plan runs short of ICU beds on 0.4 % of days and of ward beds on 2.3 % (paper DRO-M: 3 % / 8 %),
+at a mean cost of 330 531. At Δ = 0.5 the shares are 8.6 % / 14.8 %, at 333 744.
+The lower bound now gains about 30 per iteration (11 min each). Embedding the top-80 worst-case scenarios exactly in the master is implemented
+(`embed_k`, valid on Case-10), but at R-70 the master did not finish one iteration in 28 min.
+DRO-W cannot use this shortcut: every patient has their own samples, and the Wasserstein budget couples the blocks.
 
 ## Differences from the paper (deliberate or forced)
 
@@ -272,6 +297,8 @@ The paper's online supplement (Appendices A–J) was read after the first implem
 * **No warm start** of the master by default: HiGHS 1.16 mishandles MIP starts (partial hints accepted as invalid incumbents; full starts reported with a wrong objective). See `docs/LEARNINGS.md`.
 * **μ in the DRO-M set** is the mean of the *clipped* in-sample distribution.
 * **Symmetry breaking** assumes interchangeable surgeries: exact for DRO-M, a modelling choice for SAA-based SP / DRO-W.
+* **Exact DRO-M solver** (R/Case instances only) as an *additional* solver: an exact reformulation that uses identical surgeries within a type
+  and single-type blocks, not Algorithm 1. It solves the same model, with the same Prop. 5 multiplier bounds, and the tests check it against C&CG.
 * **Cost structures** 1 and 2 only (the paper also uses 3 and 4 in Table I.1).
 * **Beds "(10,7)"** = (weekday, weekend) beds for ICU and ward alike (confirmed by Appendix J.1).
 

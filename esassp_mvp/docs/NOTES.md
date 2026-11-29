@@ -182,3 +182,38 @@ Status: **=** same as the paper · **≈** equivalent form · **≠** deliberate
 * Side observation: without downstream the objective is exactly proportional to c^o, so plans should not change with cost. The paper's
   R "w/o down" rows (70/70) are consistent with that. Its M and Case rows are not: Case SP 40 → 36, Case DRO-M 29 → 25, M DRO-M 68 → 67.
   This is most likely ties or time/gap limits.
+
+## 15. Exact DRO-M on R-70: gap 8.19 % → 3.42 % (2026-11-29)
+**Why it is exact.** The R instances have identical surgeries within each type and one single-type block per (type, day). The DRO-M set
+constrains only per-surgery means and supports. Hence:
+* **BC part.** The worst case separates by block. Its minimum over start times depends only on the block's count n: an exact table from a
+  2^n-vertex LP (`block_table`). Gate: table = `wc_bc_mean` at the table's starts, and never above it at other starts (tests).
+* **Downstream part.** For any LOS distribution P, f_P(y) = E_P[Q^down(y, l)] + Σ_i σ_i(y)·pen_i(P) is convex in y and ≤ the bounded worst
+  case. pen_i prices P's mean deviations exactly as the multiplier bounds of Prop. 5 do: ICU +(c_icu + c_ward) / −c_ward per day; ward
+  +c_ward / 0. Linearising f_P at the plan that generated P gives a globally valid cut, tight there.
+* **Unscheduled patients.** They get an exact-mean two-point marginal, coupled comonotonically.
+* **First attempt and its fix.** The first version required exact means. Its cuts were 20–30 % below the plan value and Benders stalled at 1 %
+  on Case-10. With priced deviations, the primal equals the Kelley value and Case-10 closes to the C&CG optimum.
+
+**Bug found on the way.** `down_sub` returned the MIP incumbent. If its 30 s limit stopped the MIP early, the Kelley "UB" could be too
+low. It now returns the dual bound, which over-estimates the max and so keeps every UB valid. The 53-surgery plan was re-verified on the new
+code with tolerance 1e-6: 349 216.06, the same value.
+
+**R-70 run** (`R70_10-7_c1_s1_DRO-M_exact.json`, seeded with 845 LOS scenarios from the C&CG checkpoints, 150 s Kelley per plan, master gap
+1e-4 on 3 threads):
+
+| Iteration | 1 | 2 | 3 | 4 | 6 | 8 | 10 | 12 | 14 |
+|---|---|---|---|---|---|---|---|---|---|
+| LB | 313 590 | 326 029 | 330 059 | 333 241 | 334 305 | 336 037 | 336 807 | 336 987 | **337 287** |
+
+**UB.** A local search screens moves with a valid cheap UB: the incumbent's per-type multipliers plus one `down_sub`. Each new incumbent
+gets a full Kelley evaluation. The path went 357 608 (59) → 356 721 (59) → 354 357 (57) → 352 827 (56) → 351 037 (55) → 349 744 (54) →
+**349 216 (53)**. The 53-plan schedules no CARD and no GYN, and 4 of 7 VASCULAR patients.
+
+* **Gap:** (349 216.06 − 337 286.54) / 349 216.06 = **3.42 %**.
+* **Volumes:** the paper's DRO-M plan has 54 surgeries; our best plan now has 53 (it had 59).
+* **Out of sample, Δ = 0:** short of ICU beds on 0.4 % of days, ward 2.3 % (paper 3 % / 8 %); mean total cost 330 531 (SP plan 317 721).
+
+**What limits it now.** The LB gains about 30 per iteration at 11 min each, because each cut is linear and the downstream worst case is very
+curved in the counts. Exact embedding of the top-80 worst-case scenarios is valid (Case-10) but makes the R-70 master too slow: no
+iteration finished in 28 min. A stronger relaxation of the downstream worst case is the remaining lever.
