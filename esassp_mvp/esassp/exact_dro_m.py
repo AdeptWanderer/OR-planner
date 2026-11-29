@@ -247,7 +247,7 @@ def y_of(inst: Instance, sol: Solution, nd: int) -> np.ndarray:
 def solve_exact_dro_m(inst: Instance, params: Params = Params(), time_limit: float = 3600.0, gap: float = 1e-4,
                       checkpoint: Optional[str] = None, log=print, kelley_time: float = 900.0,
                       seed_plans: Optional[List[Solution]] = None, max_iter: int = 10_000,
-                      init_pool: Optional[List[Tuple[np.ndarray, np.ndarray]]] = None) -> dict:
+                      init_pool: Optional[List[Tuple[np.ndarray, np.ndarray]]] = None, master_gap: float = 1e-7) -> dict:
     """Benders on the exchangeable reformulation: LB = master bound (exact BC tables + downstream cuts), UB = exact value
     of each master plan (table BC + stabilised-Kelley downstream upper bound).  Checkpointed every iteration."""
     import os, pickle
@@ -371,7 +371,7 @@ def solve_exact_dro_m(inst: Instance, params: Params = Params(), time_limit: flo
     while it < max_iter and time.time() - t0 < time_limit:
         it += 1
         tm = time.time()
-        res = m.solve(time_limit=max(60.0, time_limit - (time.time() - t0)), gap=1e-7, threads=params.threads)
+        res = m.solve(time_limit=max(60.0, time_limit - (time.time() - t0)), gap=master_gap, threads=params.threads)
         if not res.ok:
             log(f"[X] master failed: {res.status}"); break
         st["lb"] = max(st["lb"], float(res.bound))

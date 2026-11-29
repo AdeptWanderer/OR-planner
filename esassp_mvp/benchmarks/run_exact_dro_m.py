@@ -28,7 +28,7 @@ for f in sorted(glob.glob(str(D / f"{kind}{I}_{beds.strip('()').replace(',', '-'
     try: pool += [(lc, lw) for lc, lw, _ in pickle.load(open(f, "rb")).get("down", [])]
     except Exception: pass
 log(f"start {tag}: budget {secs:.0f}s, {len(seeds)} seed plans")
-r = solve_exact_dro_m(inst, Params(), time_limit=secs, gap=1e-4, checkpoint=str(D / f"{tag}.ck.pkl"), log=log, seed_plans=seeds, init_pool=pool, kelley_time=kt)
+r = solve_exact_dro_m(inst, Params(threads=3), time_limit=secs, gap=1e-4, checkpoint=str(D / f"{tag}.ck.pkl"), log=log, seed_plans=seeds, init_pool=pool, kelley_time=kt, master_gap=1e-4)
 b = r["best"]
 plan = [[int(i), int(b.block[i]), int(b.pos[i]), float(b.start[(int(b.block[i]), int(b.pos[i]))])] for i in range(inst.I) if b.block[i] >= 0]
 json.dump(dict(tag=tag, model="DRO-M", method="exact (exchangeable reformulation + Benders)", lb=r["lb"], ub=r["ub"], gap=r["gap"],
