@@ -163,11 +163,22 @@ Status: **=** same as the paper · **≈** equivalent form · **≠** deliberate
 | Cost 2, (10,7) | **70** (0.15 %, nothing postponed) | 62 |
 
 * (5,2) matches (±1, within the gap). This is a second independent check that the bed-capacity side of our instance is right.
-* Cost 2 does not match, and the paper's own table cannot be right under the costs it states. Cost 2 changes only c^o: 26 → 100 $/min.
-  c^g = c^w = c^o/1.5 and c_{i,b} = α c^o (eq. 30) all scale with it; only the $1 000 bed-day cost is fixed.
-  * **Without downstream**, every term is proportional to c^o. The Cost 2 objective is then exactly 3.85 × the Cost 1 objective, so the optimal plans
-    must be identical. The paper's "w/o down" rows nevertheless differ between costs: Case SP 40 → 36, Case DRO-M 29 → 25, M DRO-M 68 → 67.
-  * **With downstream**, beds become relatively 3.85× cheaper, so volume should rise or stay the same (ours: 65 → 70). The paper reports it
-    falling (R SP 65 → 62, Case 28 → 25).
-  * Either the paper's Cost 2 differs from what §6.1 says (e.g. c^g or c_{i,b} not scaled), or its runs stopped at a time or gap limit.
-    We implement Cost 2 exactly as written. We therefore report Cost 2 differences as a **paper inconsistency**, not as our error.
+* Cost 2 does **not** match: we get 70, the paper 62. Cost 2 changes only c^o: 26 → 100 $/min. c^g = c^w = c^o/1.5 and c_{i,b} = α c^o (eq. 30)
+  all scale with it; only the $1 000 bed-day cost is fixed. Write the objective as λ·A(x) + B(x), where B is the bed cost. As λ grows, the optimum's
+  A cannot rise and its B cannot fall. Volume, however, has no guaranteed direction, so the paper's 65 → 62 is *not* provably wrong.
+* Our own solves pass that revealed-preference test (`benchmarks/cost2_check.py` → `paper_scale/cost2_check.json`, same 50 SAA scenarios):
+
+  | Plan | A (c^o part) | B (beds) | E[overtime] | Cost 1 value | Cost 2 value |
+  |---|---|---|---|---|---|
+  | Cost 1 plan, 65 surgeries | 310 921 | 6 880 | 2 min/week | **317 801** | 1 202 731 |
+  | Cost 2 plan, 70 surgeries | 304 557 | 15 240 | 2 min/week | 319 797 | **1 186 612** |
+
+  Each plan is best under its own costs. The Cost 2 objective re-evaluates to within 20 of the solver's. So our 70 is a correct optimum
+  for our instance.
+* On our instance, expected overtime is about 2 minutes per week. A higher c^o therefore only makes idle time dearer, which pushes us to
+  schedule more. For the paper to drop surgeries at $100/min, overtime must be a real risk in its instance. That suggests heavier or more variable
+  durations than ours. **Unexplained; the most likely cause is the duration convention** (support and SAA distribution, both unspecified).
+  This sits uneasily with our earlier "more bed pressure" finding: both point to the instance, not to the model or solver.
+* Side observation: without downstream the objective is exactly proportional to c^o, so plans should not change with cost. The paper's
+  R "w/o down" rows (70/70) are consistent with that. Its M and Case rows are not: Case SP 40 → 36, Case DRO-M 29 → 25, M DRO-M 68 → 67.
+  This is most likely ties or time/gap limits.
