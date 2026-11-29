@@ -215,11 +215,11 @@ ol.plain { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; }
     <div class="scroll"><table>
       <thead><tr><th>Model</th><th>Our best plan</th><th>Paper volume</th><th>Our gap</th><th>Status</th></tr></thead>
       <tbody>
-        <tr><td>SP</td><td class="n">65 surgeries</td><td class="n">65</td><td class="n">0.44 %</td><td><span class="pill run">2 h limit (HiGHS); CPLEX run on NEOS in progress</span></td></tr>
-        <tr><td>DRO-M</td><td class="n">55 surgeries</td><td class="n">54</td><td class="n">8.3 %</td><td><span class="pill run">running</span></td></tr>
-        <tr><td>DRO-W</td><td class="n">65 surgeries (the SP plan)</td><td class="n">57</td><td class="n">2.6 %</td><td><span class="pill run">running</span></td></tr>
+        <tr><td>SP</td><td class="n">65 surgeries</td><td class="n">65</td><td class="n">0.44 %</td><td><span class="pill ok">matches (HiGHS 2 h; CPLEX on NEOS: 0.69 %)</span></td></tr>
+        <tr><td>DRO-M</td><td class="n">59 surgeries (55: +0.1 % cost)</td><td class="n">54</td><td class="n">8.2 %</td><td><span class="pill run">best known, not proven (7.6 h)</span></td></tr>
+        <tr><td>DRO-W</td><td class="n">65 surgeries (the SP plan)</td><td class="n">57</td><td class="n">2.6 %</td><td><span class="pill bad">does not match yet</span></td></tr>
       </tbody></table></div>
-    <p class="hint"><b>Read with care.</b> Only converged runs can be compared with the paper's volumes. The DRO-W row is a real open question: under DRO-W's own objective the SP plan (327.7k) is currently better than every DRO-W plan we have found, which would mean 65 surgeries, not the paper's 57. The paper averages five random instances; we solve one (seed 1).</p>
+    <p class="hint"><b>Read with care.</b> The paper's main message is reproduced out of sample: the DRO-M plans run out of ICU beds on 1–7 % of days against 27 % for SP, at 2–5 % higher cost under the nominal distribution and lower cost under a 50 % shift. Not reproduced: convergence. The paper's Algorithm 1, run exactly as published with CPLEX, is still ~19 % from optimal after 26 iterations (paper: 10). Master tolerance, solver and multiplier bounds are ruled out as causes. DRO-W is open: under its own objective the SP plan is still the best plan we found.</p>
   </div>
 </section>
 </main>

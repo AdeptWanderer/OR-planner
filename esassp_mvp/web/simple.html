@@ -143,8 +143,8 @@ dd { margin: 0 0 4px; color: var(--muted); }
 <section class="card">
   <div class="tag">Step 8 · Where we are</div>
   <h2>Rebuilding the paper's results, honestly</h2>
-  <p>We rebuilt all three planners with free software and ran them on the paper's own data. The historian's plan matches the paper exactly (65 patients). The cautious planners are harder: our solver is slower than the commercial one the paper used, so we are still closing the gap between floor and ceiling. Our best cautious plan so far books 55 patients; the paper's books 54.</p>
-  <div class="say">"We got the same answer as the paper for the simple model, and we're close on the cautious ones. They just take our free solver a lot longer."</div>
+  <p>We rebuilt all three planners and ran them on the paper's own data, with free software and with the paper's commercial solver (CPLEX). The historian matches the paper exactly: 65 patients. Our best cautious plan books 59 patients (the paper: 54), but a plan with 55 costs only 0.1 % more, so the exact count is not a sharp test. What does match is the paper's main message: the cautious plans run out of intensive-care beds on 1–7 % of days instead of 27 %. Two things do not match yet: the computer cannot prove our cautious plans are the very best (floor and ceiling stay 3–8 % apart after hours), and the middle-ground planner has not found anything better than the historian's plan.</p>
+  <div class="say">"The simple model matches the paper exactly. The cautious models show the same big drop in bed shortages, but we couldn't prove our plans are optimal the way the paper did, even with the same solver."</div>
 </section>
 
 <section class="script">

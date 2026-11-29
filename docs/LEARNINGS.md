@@ -159,3 +159,15 @@ ward LOS l^w. Models: **SP** (SAA), **DRO-M** (mean-support ambiguity), **DRO-W*
   for the sample whose separation produced it (missing (r, n) cuts get added later if violated). Same optimum (tests), much smaller master.
 * **Checkpoint every iteration** (`Params.checkpoint`, pickle of scenarios + cut sets + LB/UB/incumbent/history/elapsed) and give each call a
   budget below the harness' 2 h background limit; calling again resumes and `Result.time` is cumulative.
+
+## Paper-scale reproduction: what we learned (ESASSP R-70, 2026-11-29)
+* **Check what the seed changes before proposing "more seeds".** In our generator the DRO-M instance is seed-independent (only SAA samples change), so a second
+  seed cannot test the paper's "5 random instances". Know your instance generator before using it as an explanation.
+* **Rule out causes one at a time and write them down** (NOTES §12 audit table): master tolerance (1e-4 run), solver (CPLEX on NEOS tracks HiGHS within ~1.5 %),
+  multiplier bounds (same as the supplement). What remains is stated as "not reproduced", not hidden.
+* **Volumes are a weak comparison** when the objective is flat: two DRO-M plans with 55 and 59 surgeries differ by 0.1 % in value. Compare costs and PE first.
+* **NEOS from a cloud container**: XML-RPC (port 3333) is unreachable through the proxy; the web form on 443 works (needs a non-default User-Agent, an e-mail the
+  user provides — read from a user-uploaded file, never written by us —, ≤ 16 MB plain-text uploads; CPLEX gets 4 threads). Strip the job password from saved logs.
+* **mawk buffers its input**: an `awk` filter in a Monitor pipeline stays silent on low-volume logs; use `grep --line-buffered` (or `awk -W interactive`).
+* **Background jobs cap at 2 h** in this harness: every long run needs a checkpoint and a per-call budget below 2 h; a resumed run has no master point yet
+  (anything that needs one, e.g. cut pruning, must handle that case).

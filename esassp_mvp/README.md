@@ -23,7 +23,7 @@ plus the paper's **non-integrated baselines** (ignore the downstream units / ign
 cd esassp_mvp
 pip install -r requirements.txt
 streamlit run app.py              # dashboard at http://localhost:8501
-python -m pytest -q tests         # 418 tests, ~1 min
+python -m pytest -q tests         # 471 tests, ~4 min
 ```
 
 Open `web/index.html` in a browser for the static dashboard built from the precomputed benchmark runs.
@@ -71,7 +71,7 @@ esassp/
   experiment.py   one-instance experiment (models x baselines x mis-specification) -> JSON record
   kpi.py, dataio.py, validate.py
 app.py            Streamlit dashboard          web/index.html  static dashboard
-tests/            418 tests                    benchmarks/     experiment grid, table + web builders
+tests/            471 tests                    benchmarks/     experiment grid, table + web builders
 ```
 
 ### Algorithm, as implemented
@@ -88,7 +88,7 @@ tests/            418 tests                    benchmarks/     experiment grid, 
 5. **Bounds**: LB = dual bound of the master, UB = master objective with the δ's replaced by the true separation values; stop at the target gap.
 6. **DRO-W**: one multiplier ν for the duration ball and one for the LOS ball; cuts for every (sample n, scenario r) share the recourse copy of r.
 
-## Validation (what the 418 tests check)
+## Validation (what the 471 tests check)
 
 * closed-form `Q^BC` equals the LP of (4b)–(4e) on random data; hand-computed waiting / overtime / idle / bed examples;
 * first-stage MILP solutions always pass the independent validator; recourse copies in the MILP equal the oracle for fixed (x, s);
@@ -232,6 +232,29 @@ Instances follow the paper's recipe but are **synthetic and much smaller** than 
 * Differences between plans at Δ = 0 are small relative to Monte-Carlo noise on these small instances; do not over-interpret single rows.
 <!--/TABLES-->
 
+## Paper-scale R-70 (the paper's own instance size)
+
+R-70 from the supplement (Mannino data, 70 surgeries, 50 blocks), (10,7) beds, Cost 1, N = 50, ε = (50, 5), one instance (seed 1).
+Scripts: `benchmarks/run_paper_scale.py` (modes v1, v2, v3, paper, paper-neos, v3-neos; checkpointed), `benchmarks/plan_values.py`,
+`benchmarks/eval_best_plans.py`, `benchmarks/convergence_data.py`. Records in `benchmarks/paper_scale/`.
+
+| Model | Paper volume | Our best plan | Proven gap | Paper CPU (Table I.1) | Ours |
+|---|---|---|---|---|---|
+| SP | 65 | **65** | 0.44 % (HiGHS 1 thr, 2 h); 0.69 % (CPLEX 20.1 on NEOS, 4 thr, 2 h) | 2 932 s | not closed in 2 h |
+| DRO-M | 54 | **59** (a 55-surgery plan is only +0.1 % in DRO-M value) | 8.2 % | 610 s, 10 iterations | not closed in 7.6 h |
+| DRO-W | 57 | **65** (the SP plan is the best DRO-W plan found) | 2.6 % | 1 622 s | not closed in 5.6 h |
+
+Out of sample (10 000 weeks, `best_plans_eval_R70.json`): share of days short of ICU / ward beds — SP 27 % / 21 %; DRO-M (59) 6.9 % / 8.5 %;
+DRO-M (55) 1.1 % / 3.2 %. Mean cost: SP is 1.7–4.9 % cheaper at Δ = 0; at Δ = 0.5 the 59-surgery DRO-M plan is 1.4 % cheaper than SP.
+This reproduces the paper's qualitative finding (DRO: fewer surgeries, far fewer bed shortages, better under distribution shift).
+
+**Not reproduced: convergence.** The paper's Algorithm 1, run as published with each master solved to 1e-4, is ~23 % from optimal after 10 iterations
+with HiGHS **and** with CPLEX (the two runs track within ~1.5 % at every iteration), and ~19 % after 26 iterations (CPLEX). Ruled out as causes:
+master tolerance, solver, multiplier bounds (identical to Prop. 5 / App. C.5). In our generator the DRO-M instance does not depend on the seed,
+so the paper's "five random instances" differ in something the supplement does not specify; the authors' instance files or logs would settle it.
+Our accelerations (exact plan values outside the master, seeded UB, carried LB, checkpoint/resume, per-sample DRO-W cuts, master pruning)
+give valid bounds and reach 8.2 % / 2.6 %; see `docs/NOTES.md` §12–13 and `docs/LEARNINGS.md`.
+
 ## Differences from the paper (deliberate or forced)
 
 The paper's online supplement (Appendices A–J) was read after the first implementation; see `docs/NOTES.md` §10.
@@ -239,14 +262,14 @@ The paper's online supplement (Appendices A–J) was read after the first implem
 * **Data**: the 16,613-case hospital data is private. The supplement gives the **type statistics and block schedules** (Tables G.1–G.7), which are
   implemented exactly in `paper_instance("Case"|"R"|"M", I)`; durations/LOS are gamma-distributed with those means and standard deviations, clipped at the 20/80 %
   quantiles (the paper uses empirical quantiles). The `cardiac` / `general` libraries are earlier *synthetic* reconstructions and are labelled as such.
-* **Solver**: HiGHS instead of CPLEX ⇒ interactive sizes I ≈ 10–30 (paper: I = 70–130, hours on 16 cores). Gaps are reported as measured.
+* **Solver**: HiGHS by default; CPLEX 20.1 through the NEOS Server (`Params.backend="neos"`, 4 threads, 16 MB uploads) for the paper-scale check. Paper: CPLEX 12.6 on 16 cores. Gaps are reported as measured.
 * **DRO-W C&CG** was derived before the supplement was available; it **matches the paper's Algorithm 2** (Appendix D). Details differ: nominal initial scenario instead of an
   empty set, the most violated N/3 scenarios per iteration instead of all N, and tighter bounds on the multipliers (Lipschitz constants instead of D.4).
 * **Separation by enumeration** for blocks ≤ 11 surgeries (exact); the paper solves MILPs (C.10)/(C.26)/(C.37). Our dual MILP is the paper's (C.4) and is tested equal.
 * **Downstream sub-problem** uses a simpler exact linearisation (`p ≤ e_t, p ≤ occupancy`), not (C.18d–f).
 * **Stays beyond day T are not costed** — the paper's Remark 3 states the same convention.
 * **Products ρ·x** are aggregated per (surgery, block), LOS multipliers per surgery (equivalent, smaller).
-* **No warm start** of the master: HiGHS accepted a partial hint as an invalid incumbent (see `docs/NOTES.md`).
+* **No warm start** of the master by default: HiGHS 1.16 mishandles MIP starts (partial hints accepted as invalid incumbents; full starts reported with a wrong objective). See `docs/LEARNINGS.md`.
 * **μ in the DRO-M set** is the mean of the *clipped* in-sample distribution.
 * **Symmetry breaking** assumes interchangeable surgeries: exact for DRO-M, a modelling choice for SAA-based SP / DRO-W.
 * **Cost structures** 1 and 2 only (the paper also uses 3 and 4 in Table I.1).
@@ -255,4 +278,4 @@ The paper's online supplement (Appendices A–J) was read after the first implem
 ## Limitations / next steps
 
 Single-specialty blocks only; no emergency arrivals; no OR master-schedule redesign; no staff resources; Wasserstein radii are inputs (the paper
-cross-validates them); larger R-70-scale instances need hours with HiGHS (or a commercial solver) and are not benchmarked here.
+cross-validates them); R-70 runs (above) leave 2.6–8.2 % DRO gaps after hours; the (5,2)-bed and Cost 2 paper-scale settings are not run.

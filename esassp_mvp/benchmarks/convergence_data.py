@@ -56,13 +56,30 @@ def main():
                              final=dict(t=last["t"], lb=last["lb"], ub=last["ub"],
                                         gap=(last["ub"] - last["lb"]) / abs(last["ub"]))))
     add("SP (HiGHS, one MIP)", "SP", "v1", from_highs(ps / "nohup_SP.out"), "single MILP; time limit 6900 s")
+    cl = ps / "R70_10-7_c1_s1_SP_neos.cplex.log"
+    if cl.exists():
+        pts = []
+        for line in open(cl):
+            m = re.match(r"^\s*\*?\s*\d+\+?\s+\d+\s+(?:[-\d.]+|cutoff|infeasible)?\s*\d*\s+([\d.]+)\s+([\d.]+)\s+\d+\s+[\d.]+%", line)
+            if m: pts.append(dict(t=float("nan"), ub=float(m.group(1)), lb=float(m.group(2))))
+        if pts:
+            for k, q in enumerate(pts): q["t"] = 7200.0 * (k + 1) / len(pts)      # CPLEX node log has no times: spread over the 2 h run
+            add("SP (CPLEX/NEOS, 4 threads)", "SP", "neos", pts, "CPLEX 20.1 on NEOS; node-log points spread evenly over the 2 h run")
     add("DRO-M v1", "DRO-M", "v1", from_log(ps / "R70_10-7_c1_s1_DRO-M.log"), "plain C&CG; stopped at time limit")
     add("DRO-W v1", "DRO-W", "v1", from_log(ps / "R70_10-7_c1_s1_DRO-W.log"), "plain C&CG; master found no incumbent, stopped")
     add("DRO-W v1 (cap 5)", "DRO-W", "v1", from_log(ps / "R70_10-7_c1_s1_DRO-W_cap5.log"), "killed at the 2 h harness limit, no plan saved")
-    for model in ("DRO-M", "DRO-W"):
-        ck = ps / f"R70_10-7_c1_s1_{model}_v2.ck.pkl"
+    extra = [("DRO-M v2", "DRO-M", "v2", "DRO-M_v2", "accelerated C&CG v2 (stopped; its LB is carried into v3)"),
+             ("DRO-W v2", "DRO-W", "v2", "DRO-W_v2", "accelerated C&CG v2 (stopped; its LB is carried into v3)"),
+             ("DRO-M v3", "DRO-M", "v3", "DRO-M_v3", "exact plan values, seeded UB, carried LB; 4 chunks, stopped (no progress)"),
+             ("DRO-W v3", "DRO-W", "v3", "DRO-W_v3", "exact plan values, seeded UB, carried LB; 3 chunks, stopped (no progress)"),
+             ("DRO-M Alg. 1 (CPLEX/NEOS)", "DRO-M", "paper", "DRO-M_paper-neos", "the paper's Algorithm 1, masters by CPLEX 20.1 on NEOS (4 threads), gap 1e-4"),
+             ("DRO-W v3 (CPLEX/NEOS)", "DRO-W", "neos", "DRO-W_v3-neos", "v3 with CPLEX masters on NEOS, pruned to the 16 MB upload limit")]
+    for name, model, ver, tag, note in extra:
+        ck = ps / f"R70_10-7_c1_s1_{tag}.ck.pkl"
         if ck.exists():
-            add(f"{model} v2", model, "v2", from_ck(ck), "accelerated C&CG (exact UB, MIP start, checkpoints); in progress")
+            add(name, model, ver, from_ck(ck), note)
+    if (ps / "R70_10-7_c1_s1_DRO-M_paper.log").exists():
+        add("DRO-M Alg. 1 (HiGHS)", "DRO-M", "paper", from_log(ps / "R70_10-7_c1_s1_DRO-M_paper.log"), "the paper's Algorithm 1, HiGHS masters, gap 1e-4")
     out = dict(instance="R-70, (10,7) beds, Cost 1, N = 50", paper_cpu=PAPER_CPU, paper_iters=PAPER_ITERS, runs=runs)
     (root / "web" / "convergence.json").write_text(json.dumps(out))
     for r in runs:

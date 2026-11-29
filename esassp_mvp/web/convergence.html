@@ -5,16 +5,16 @@
 /* Layout: one reading column; a loop diagram, then one chart panel per model, then a status table. */
 :root {
   --bg: #f6f7f9; --panel: #ffffff; --fg: #17202b; --muted: #5b6676; --rule: #d9dee5;
-  --v2: #0b7a75; --v1: #b26b12; --v1b: #8a5a9e; --paper: #c2333a; --band2: rgba(11,122,117,.14); --band1: rgba(178,107,18,.12);
+  --v2: #0b7a75; --v1: #b26b12; --v1b: #8a5a9e; --paper: #c2333a; --alg: #2f5fa8; --alg2: #5b8c3a; --band2: rgba(11,122,117,.14); --band1: rgba(178,107,18,.12); --band3: rgba(47,95,168,.10);
   --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #10151c; --panel: #171e27; --fg: #e5eaf0; --muted: #98a3b3; --rule: #2a3442;
-  --v2: #3cc7bf; --v1: #e0a24f; --v1b: #b98fd0; --paper: #ff6b72; --band2: rgba(60,199,191,.16); --band1: rgba(224,162,79,.14); color-scheme: dark } }
+  --v2: #3cc7bf; --v1: #e0a24f; --v1b: #b98fd0; --paper: #ff6b72; --alg: #79a6ec; --alg2: #9fd37a; --band2: rgba(60,199,191,.16); --band1: rgba(224,162,79,.14); --band3: rgba(121,166,236,.12); color-scheme: dark } }
 :root[data-theme="dark"] {
   --bg: #10151c; --panel: #171e27; --fg: #e5eaf0; --muted: #98a3b3; --rule: #2a3442;
-  --v2: #3cc7bf; --v1: #e0a24f; --v1b: #b98fd0; --paper: #ff6b72; --band2: rgba(60,199,191,.16); --band1: rgba(224,162,79,.14); color-scheme: dark }
+  --v2: #3cc7bf; --v1: #e0a24f; --v1b: #b98fd0; --paper: #ff6b72; --alg: #79a6ec; --alg2: #9fd37a; --band2: rgba(60,199,191,.16); --band1: rgba(224,162,79,.14); --band3: rgba(121,166,236,.12); color-scheme: dark }
 body { background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 15px; line-height: 1.55;
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 48px; }
 main { max-width: 980px; margin: 0 auto; display: grid; gap: 28px; }
@@ -79,7 +79,7 @@ td.num { text-align: right; font-family: var(--mono); }
       <text x="360" y="222">repeat until UB − LB ≤ ε·UB  (paper: ε "could be set to zero")</text>
     </svg></div>
     <p class="hint">Hint: O never has to contain every scenario, only the few that are the worst case for some plan the master likes. When the master's plan is already covered, the worst-case search finds nothing new and LB = UB. SP skips the loop: it is one big MILP over all 50 sampled scenarios, and HiGHS's branch-and-bound closes the gap from both sides.</p>
-    <p class="note">v2 change: in step 2 we now also re-fit the multipliers for the fixed plan (a small LP), which gives the plan's exact worst-case cost. In v1 the UB used the master's multipliers, fitted to too few scenarios, so it stayed high (the v1 DRO-M upper bound is 396k; the same plan's exact DRO-W value is 330k).</p>
+    <p class="note">v2 change: in step 2 we now also re-fit the multipliers for the fixed plan (a small LP), which gives the plan's exact worst-case cost. In v1 the UB used the master's multipliers, fitted to too few scenarios, so it stayed high (the v1 DRO-M run reported 396k for its plan; that plan's exact DRO-M value is 361k).</p>
   </section>
 
   <div id="charts" style="display:grid;gap:28px"></div>
@@ -97,18 +97,20 @@ const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).
 const STYLE = { "v2": ["--v2", "--band2"], "v1": ["--v1", "--band1"], "v1b": ["--v1b", "--band1"] };
 
 function runStyle(r) {
-  if (r.version === "v2") return STYLE.v2;
-  if (/cap/.test(r.name)) return STYLE.v1b;
-  return STYLE.v1;
+  if (r.version === "v3") return ["--v2", "--band2"];
+  if (r.version === "v2") return ["--v1b", "--band1"];
+  if (r.version === "paper") return [/CPLEX/.test(r.name) ? "--alg2" : "--alg", "--band3"];
+  if (r.version === "neos") return ["--alg2", "--band3"];
+  if (/cap/.test(r.name)) return ["--v1b", "--band1"];
+  return ["--v1", "--band1"];
 }
 
 function status(r) {
   const g = r.final.gap;
   if (g <= 1e-3) return ["converged", "ok"];
-  if (r.version === "v2") return ["running", "run"];
   if (/cap/.test(r.name)) return ["killed, no plan", "bad"];
-  if (r.model === "DRO-W") return ["stopped early", "bad"];
-  return ["time limit", "run"];
+  if (r.name === "DRO-W v1") return ["stopped early", "bad"];
+  return ["stopped, gap open", "run"];
 }
 
 function chart(model, runs, paper) {
@@ -122,7 +124,8 @@ function chart(model, runs, paper) {
   let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${model} lower and upper bounds over time">`;
   for (let v = Math.ceil(ymin / 20000) * 20000; v <= ymax; v += 20000)
     s += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--rule)"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end">${fmtK(v)}</text>`;
-  for (let t = 0; t <= tmax; t += 1800)
+  const tstep = tmax > 14400 ? 3600 : 1800;
+  for (let t = 0; t <= tmax; t += tstep)
     s += `<text x="${X(t)}" y="${H - B + 18}" text-anchor="middle">${t === 0 ? "0" : (t / 3600).toFixed(1) + " h"}</text>`;
   s += `<line x1="${X(7200)}" x2="${X(7200)}" y1="${T}" y2="${H - B}" stroke="var(--muted)" stroke-dasharray="2 4"/>`;
   s += `<text x="${X(7200) - 6}" y="${T + 12}" text-anchor="end">2 h budget</text>`;
@@ -156,8 +159,8 @@ function legend(runs) {
 
 const BLURB = {
   "SP": "One MILP with all 50 scenarios. Branch-and-bound pushes LB up and finds better plans (UB down); HiGHS stopped at the 2 h limit with a 0.44% gap. The paper's CPLEX solved it in 2 932 s.",
-  "DRO-M": "Mean-support ambiguity. v1 (amber) stalled with UB stuck near 400k because its upper bound used poorly fitted multipliers. v2 (teal) evaluates every plan exactly and warm-starts the master.",
-  "DRO-W": "Wasserstein ambiguity (ε_d = 50, ε_l = 5). v1 stopped when a master found no feasible point; the cap-5 retry was killed at 2 h. v2 starts at 354k and halved the gap in two iterations."
+  "DRO-M": "Mean-support ambiguity. The paper's Algorithm 1 (blue: HiGHS, green: CPLEX on NEOS) is still ~19–22 % from converged after 10–26 iterations, with either solver; the paper converges in 10. Our accelerated runs (purple v2, teal v3: exact plan values, carried bounds) reach 8.2 %, best plan 59 surgeries.",
+  "DRO-W": "Wasserstein ambiguity (ε_d = 50, ε_l = 5). v1 stopped early; v2/v3 evaluate plans exactly and reach 2.6 %. The best plan found is the SP plan itself (65 surgeries; paper 57); the masters grow past 100k rows and stall on both solvers."
 };
 
 fetch("convergence.json").then(r => r.json()).then(d => {
