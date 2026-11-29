@@ -506,7 +506,7 @@ def plan_value(M: DROMaster, sol: Solution, deadline: float) -> float:
     return float(val)
 
 
-def _prune(M: DROMaster, x: np.ndarray, sol: Solution, empirical, fixed) -> DROMaster:
+def _prune(M: DROMaster, x: np.ndarray, sol: Solution, empirical, fixed, keep_max: Optional[int] = None) -> DROMaster:
     """Rebuild the master with only the (scenario, sample) cuts that are (nearly) tight at the master point x.
     Any subset of scenarios gives a relaxation, so LB stays valid; separation re-adds whatever is needed.
     Used to keep the master under NEOS' 16 MB upload limit."""
@@ -515,6 +515,7 @@ def _prune(M: DROMaster, x: np.ndarray, sol: Solution, empirical, fixed) -> DROM
     tol = lambda v: 1e-6 * max(1.0, abs(v)) + 1e-6
     N = 1 if M.kind == "M" else M.emp.n
     keep_bc = {0: set(range(N)) if M.kind == "W" else None}
+    score: Dict[int, int] = {}                             # tight cuts per duration scenario
     keep_dn = {0: set(range(N)) if M.kind == "W" else None} if M.sc_l else {}
     D = np.array(M.sc_d)
     if M.kind == "W":
@@ -528,7 +529,7 @@ def _prune(M: DROMaster, x: np.ndarray, sol: Solution, empirical, fixed) -> DROM
                 for n in M.bc_cuts[r]:
                     v = q[r] - nu * float(np.abs(D[r, order] - M.emp.d[n, order]).sum())
                     if v >= x[M.dbc_n[n][b]] - tol(v):
-                        keep_bc.setdefault(r, set()).add(n)
+                        keep_bc.setdefault(r, set()).add(n); score[r] = score.get(r, 0) + 1
         if M.downstream:
             phi = float(x[M.phiw]); sch = sol.block >= 0
             for r, (lc, lw) in enumerate(M.sc_l):
@@ -549,13 +550,16 @@ def _prune(M: DROMaster, x: np.ndarray, sol: Solution, empirical, fixed) -> DROM
             for r in range(len(D)):
                 v = q[r] - float(rho[order] @ D[r, order])
                 if dl is None or v >= dl - tol(v):
-                    keep_bc[r] = None
+                    keep_bc[r] = None; score[r] = score.get(r, 0) + 1
         if M.downstream:
             phi = np.array([x[j] for j in M.phi]); zeta = np.array([x[j] for j in M.zeta]); sch = sol.block >= 0
             for r, (lc, lw) in enumerate(M.sc_l):
                 v = float(down_cost(inst, sol, lc[None, :], lw[None, :])[0][0]) - float(phi[sch] @ lc[sch] + zeta[sch] @ lw[sch])
                 if v >= x[M.ddown] - tol(v):
                     keep_dn[r] = None
+    if keep_max is not None and len(keep_bc) > keep_max:  # still too big: keep the scenarios with most tight cuts
+        ranked = sorted((r for r in keep_bc if r != 0), key=lambda r: -score.get(r, 0))
+        keep_bc = {r: keep_bc[r] for r in [0] + ranked[:max(0, keep_max - 1)]}
     M2 = DROMaster(inst, M.p, M.kind, M.downstream, M.scheduling, fixed, empirical)
     for r in sorted(keep_bc):
         M2.add_bc_scenario(M.sc_d[r], sorted(keep_bc[r]) if keep_bc[r] is not None else None)
@@ -653,6 +657,15 @@ def solve_dro(inst: Instance, kind: str = "M", params: Params = Params(), downst
                 before = (len(M.sc_d), len(M.sc_l), M.m.n_rows)
                 M = _prune(M, last[0], last[1], empirical, fixed)
                 warm = None
+                keep = len(M.sc_d)
+                while True:                                  # all cuts tight: drop the least-used scenarios
+                    with tempfile.NamedTemporaryFile(suffix=".mps", delete=False) as tf:
+                        fn = tf.name
+                    M.m.write_mps_compact(fn); mb2 = _os.path.getsize(fn) / 1e6; _os.remove(fn)
+                    if not params.prune_drop or mb2 <= params.max_master_mb or keep <= 2:
+                        break
+                    keep = max(2, int(keep * params.max_master_mb / mb2 * 0.9))
+                    M = _prune(M, last[0], last[1], empirical, fixed, keep_max=keep)
                 log(f"[{kind}] master {mb:.1f} MB > {params.max_master_mb} MB: pruned |O| {before[0]}/{before[1]} -> "
                     f"{len(M.sc_d)}/{len(M.sc_l)}, rows {before[2]} -> {M.m.n_rows}")
         tm = time.time()

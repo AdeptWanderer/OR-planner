@@ -362,3 +362,27 @@ def test_prune_keeps_only_tight_cuts_and_nominal():
     assert 1 <= len(M2.sc_d) <= len(M.sc_d) and np.allclose(M2.sc_d[0], M.sc_d[0])
     r2, _ = M2.solve(30)
     assert r2.bound <= res.obj + 1e-6 * abs(res.obj)       # a relaxation of the unpruned master
+
+
+def test_prune_keep_max_caps_scenarios_and_keeps_nominal():
+    from esassp.dro import _prune
+    from esassp.evaluate import nominal_scenario
+    inst = tiny(2, 8)
+    p = dataclasses.replace(FASTP, polish=False)
+    emp = sample_scenarios(inst, p.n_scenarios, np.random.default_rng(p.seed))
+    M = DROMaster(inst, p, "W", empirical=emp)
+    nom = nominal_scenario(inst); M.add_bc_scenario(nom.d[0]); M.add_down_scenario(nom.lc[0], nom.lw[0])
+    for k in range(5):
+        M.add_bc_scenario(inst.lo_d + (inst.hi_d - inst.lo_d) * (k + 1) / 6.0)
+    res, sol = M.solve(30)
+    M2 = _prune(M, res.x, sol, emp, None, keep_max=2)
+    assert len(M2.sc_d) <= 2 and np.allclose(M2.sc_d[0], M.sc_d[0])
+    assert M2.solve(30)[0].bound <= res.obj + 1e-6 * abs(res.obj)
+
+
+def test_prune_drop_keeps_bounds_valid():
+    """Dropping binding scenarios may stop C&CG short of the optimum, but LB <= optimum <= UB must still hold."""
+    inst = tiny(3, 8)
+    ref = solve_dro(inst, "W", dataclasses.replace(FASTP)).objective
+    r = solve_dro(inst, "W", dataclasses.replace(FASTP, max_master_mb=1e-6, prune_drop=True, max_iter=30))
+    assert r.lower_bound <= ref + 1e-5 * abs(ref) and r.objective >= ref - 1e-5 * abs(ref)
