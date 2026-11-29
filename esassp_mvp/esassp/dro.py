@@ -23,7 +23,7 @@ from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 
-from .evaluate import Scenarios, nominal_scenario, sample_scenarios, first_stage_cost
+from .evaluate import Scenarios, down_cost, nominal_scenario, sample_scenarios, first_stage_cost
 from .formulations import FirstStage, add_bc_recourse, add_down_recourse
 from .milp import INF, Model
 from .model import Instance, Solution, mean_allocation
@@ -337,6 +337,43 @@ def _sig(sol: Solution) -> tuple:
         tuple(round(v, 6) for _, v in sorted(sol.start.items()))
 
 
+def _down_kelley(M: DROMaster, sol: Solution, deadline: float, tol: float = 1e-7):
+    """DRO-M, plan fixed: min_{phi, zeta} mu_c.phi + mu_w.zeta + max_l [Q^down(l) - l^c.phi - l^w.zeta] over the
+    scheduled patients only, by Kelley's cutting planes on a tiny LP (~2 |scheduled| columns) instead of the full
+    master LP.  Q^down(l^r) is a constant for a fixed plan.  Returns (value upper bound, binding LOS scenarios)."""
+    inst = M.inst
+    sched = [int(i) for i in np.where(sol.block >= 0)[0]]
+    scen = list(M.sc_l)
+    qs = [float(down_cost(inst, sol, lc[None, :], lw[None, :])[0][0]) for lc, lw in scen]
+    ub_best, binding = np.inf, []
+    big = float((inst.hi_c + inst.hi_w).sum()) * max(abs(M.phi_lo), M.phi_hi) + 1.0
+    while time.time() < deadline:
+        m = Model()
+        ph = {i: m.var(M.phi_lo, M.phi_hi, float(inst.mu_c[i])) for i in sched}
+        ze = {i: m.var(M.zeta_lo, M.zeta_hi, float(inst.mu_w[i])) for i in sched}
+        t = m.var(-big, INF, 1.0)
+        rows = []
+        for (lc, lw), q in zip(scen, qs):
+            terms = {t: 1.0}
+            for i in sched:
+                terms[ph[i]] = float(lc[i]); terms[ze[i]] = float(lw[i])
+            rows.append(m.add(terms, lo=q))
+        r = m.solve(time_limit=max(deadline - time.time(), 1.0), gap=1e-9)
+        if not r.ok:
+            break
+        phi = np.zeros(inst.I); zeta = np.zeros(inst.I)
+        for i in sched:
+            phi[i] = r.x[ph[i]]; zeta[i] = r.x[ze[i]]
+        V, lcs, lws = down_sub(inst, sol, phi=phi, zeta=zeta)
+        ub_best = min(ub_best, float(inst.mu_c[sched] @ phi[sched] + inst.mu_w[sched] @ zeta[sched]) + V)
+        act = [r.x[t] + sum(float(lc[i]) * phi[i] + float(lw[i]) * zeta[i] for i in sched) for lc, lw in scen]
+        binding = [sc for sc, a, q in zip(scen, act, qs) if a - q <= 1e-6 * max(1.0, abs(q))]
+        if V <= r.x[t] + tol * max(1.0, abs(V)):
+            break
+        scen.append((lcs, lws)); qs.append(float(down_cost(inst, sol, lcs[None, :], lws[None, :])[0][0]))
+    return ub_best, binding
+
+
 def _polish(M: DROMaster, sol: Solution, deadline: float, cap: int):
     """C&CG with the plan fixed (an LP): the exact worst-case value of ``sol`` (the master's multipliers were chosen
     against a few scenarios only, so its first estimate is loose), the worst-case scenarios it needs (they are valid
@@ -344,6 +381,10 @@ def _polish(M: DROMaster, sol: Solution, deadline: float, cap: int):
     Returns (upper bound on the plan's DRO objective, full vector or None, #added)."""
     bd = M.plan_bounds(sol)
     ub_best, xfull, n_added = np.inf, None, 0
+    if M.kind == "M" and M.downstream:                 # LOS part first, on its own tiny LP; keep the binding scenarios
+        _, binding = _down_kelley(M, sol, time.time() + 0.6 * max(deadline - time.time(), 0.0))
+        for lc, lw in binding:
+            n_added += M.add_down_scenario(lc, lw)
     while time.time() < deadline:
         r = M.m.solve(time_limit=max(deadline - time.time(), 1.0), gap=1e-9, threads=M.p.threads, bounds=bd)
         if not r.ok:

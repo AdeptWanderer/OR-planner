@@ -232,3 +232,36 @@ def test_adaptive_master_gap_never_above_configured():
     mgs = [h["master_gap"] for h in r.history]
     assert all(g <= 0.05 + 1e-12 for g in mgs)
     assert all(g >= 0.5e-4 - 1e-12 for g in mgs)
+
+
+def test_down_kelley_equals_full_master_polish():
+    """Kelley on the tiny LOS LP gives the same plan value as the full-master polishing loop."""
+    import time
+    from esassp.dro import _down_kelley
+    from esassp.evaluate import nominal_scenario
+    inst = tiny(3, 8, beds=((1, 1), (1, 1)))
+    p = dataclasses.replace(FASTP, polish=False)
+    sol = solve_dro(inst, "M", p).solution
+    ref = solve_dro(inst, "M", p, fixed=sol).objective
+    M = DROMaster(inst, p, "M")
+    nom = nominal_scenario(inst)
+    M.add_bc_scenario(nom.d[0]); M.add_down_scenario(nom.lc[0], nom.lw[0])
+    v, binding = _down_kelley(M, sol, time.time() + 30)
+    assert binding and np.isfinite(v)
+    ub, xfull, _ = _polish(M, sol, time.time() + 60, 1)
+    assert ub == pytest.approx(ref, rel=1e-6)
+
+
+def test_down_kelley_value_is_upper_bound_of_down_part():
+    import time
+    from esassp.dro import _down_kelley
+    from esassp.evaluate import nominal_scenario
+    from esassp.moment import wc_down_mean
+    inst = tiny(2, 5, beds=((1, 1), (1, 1)))
+    p = dataclasses.replace(FASTP, polish=False)
+    sol = solve_dro(inst, "M", p).solution
+    M = DROMaster(inst, p, "M")
+    nom = nominal_scenario(inst)
+    M.add_down_scenario(nom.lc[0], nom.lw[0])
+    v, _ = _down_kelley(M, sol, time.time() + 30)
+    assert v == pytest.approx(wc_down_mean(inst, sol), rel=1e-6, abs=1e-6)
