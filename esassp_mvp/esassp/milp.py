@@ -75,8 +75,29 @@ class Model:
     def fix(self, j: int, v: float):
         self.lb[j] = v; self.ub[j] = v
 
+    # ------------------------------------------------------------ checking
+    def violation(self, x: Sequence[float]) -> float:
+        """Largest bound / row violation of a full primal vector (integrality included); 0 = feasible."""
+        x = np.asarray(x, float)
+        if len(x) != self.n_vars:
+            return float("inf")
+        lb, ub = np.asarray(self.lb), np.asarray(self.ub)
+        v = max(0.0, float(np.max(lb - x, initial=0.0)), float(np.max(x - ub, initial=0.0)))
+        integ = np.asarray(self.integer, bool)
+        if integ.any():
+            v = max(v, float(np.max(np.abs(x[integ] - np.round(x[integ])), initial=0.0)))
+        start = np.asarray(self._r_start); idx = np.asarray(self._r_idx, int); val = np.asarray(self._r_val)
+        act = np.add.reduceat(val * x[idx], start[:-1]) if len(idx) else np.zeros(self.n_rows)
+        act[start[:-1] == start[1:]] = 0.0                     # empty rows (reduceat quirk)
+        lo, hi = np.asarray(self._r_lo), np.asarray(self._r_hi)
+        v = max(v, float(np.max(lo - act, initial=0.0)), float(np.max(act - hi, initial=0.0)))
+        return v
+
     # ------------------------------------------------------------ solving
-    def solve(self, time_limit: float = 60.0, gap: float = 1e-4, threads: int = 1, log: bool = False, abs_gap: float = 1e-6) -> MilpResult:
+    def solve(self, time_limit: float = 60.0, gap: float = 1e-4, threads: int = 1, log: bool = False, abs_gap: float = 1e-6,
+              start: Optional[Sequence[float]] = None, bounds: Optional[Dict[int, Tuple[float, float]]] = None) -> MilpResult:
+        """``start``: a *complete* primal vector used as MIP start (rejected unless it is feasible to 1e-6 -- a partial
+        hint was once accepted by HiGHS as an invalid incumbent).  ``bounds``: temporary {col: (lb, ub)} overrides."""
         h = highspy.Highs()
         h.setOptionValue("output_flag", bool(log))
         global _THREADS
@@ -90,7 +111,12 @@ class Model:
         n, m = self.n_vars, self.n_rows
         lp.num_col_, lp.num_row_ = n, m
         lp.col_cost_ = np.asarray(self.cost, float)
-        lp.col_lower_ = np.asarray(self.lb, float); lp.col_upper_ = np.asarray(self.ub, float)
+        cl, cu = np.asarray(self.lb, float), np.asarray(self.ub, float)
+        if bounds:
+            cl, cu = cl.copy(), cu.copy()
+            for j, (a, b) in bounds.items():
+                cl[j], cu[j] = a, b
+        lp.col_lower_ = cl; lp.col_upper_ = cu
         lp.row_lower_ = np.asarray(self._r_lo, float); lp.row_upper_ = np.asarray(self._r_hi, float)
         lp.a_matrix_.format_ = highspy.MatrixFormat.kRowwise
         lp.a_matrix_.start_ = np.asarray(self._r_start, np.int32)
@@ -99,6 +125,12 @@ class Model:
         if any(self.integer):
             lp.integrality_ = [highspy.HighsVarType.kInteger if z else highspy.HighsVarType.kContinuous for z in self.integer]
         h.passModel(lp)
+        self.start_used = False
+        if start is not None and not bounds and self.violation(start) <= 1e-6:
+            hs = highspy.HighsSolution()
+            hs.col_value = [float(v) for v in start]
+            hs.value_valid = True
+            self.start_used = h.setSolution(hs) == highspy.HighsStatus.kOk
         t0 = time.time()
         h.run()
         dt = time.time() - t0
@@ -113,4 +145,11 @@ class Model:
         else:
             obj = info.objective_function_value if has else float("inf")
             bound = obj if has else -float("inf"); g = 0.0
+        if self.start_used and has and abs(obj - float(np.dot(lp.col_cost_, x))) > 1e-6 * max(1.0, abs(obj)):
+            # HiGHS 1.16 sometimes returns an accepted MIP start unchanged with a wrong (too low) objective and dual
+            # bound: discard that run and solve again without the start
+            self.n_bad_start = getattr(self, "n_bad_start", 0) + 1
+            r = self.solve(time_limit=max(time_limit - dt, 1.0), gap=gap, threads=threads, log=log, abs_gap=abs_gap)
+            r.time += dt
+            return r
         return MilpResult(st, float(obj), float(bound), x, dt, float(g))

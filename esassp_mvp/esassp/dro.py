@@ -77,6 +77,8 @@ class DROMaster:
             for (b, k), j in fs.s.items():
                 m.fix(j, fixed.start.get((b, k), 0.0))
         self.sc_d: List[np.ndarray] = []; self.sc_l: List[Tuple[np.ndarray, np.ndarray]] = []
+        self.bc_copies: list = []; self.down_copies: list = []
+        self.bc_cuts: List[set] = []; self.down_cuts: List[set] = []      # DRO-W: samples n with a cut for scenario r
         sig = {i: (1.0, {j: -1.0 for j in [fs.xp[i]]}) for i in range(inst.I)}     # sigma_i = 1 - xp_i
         self.sigma = sig
         big_d = float(inst.hi_d.sum()) * max(abs(self.rho_lo), self.rho_hi) + 1.0
@@ -133,10 +135,31 @@ class DROMaster:
                 if downstream else None
 
     # ------------------------------------------------------------------ scenarios
-    def add_bc_scenario(self, d: np.ndarray):
+    def find_d(self, d: np.ndarray) -> int:
+        for r, e in enumerate(self.sc_d):
+            if np.allclose(d, e):
+                return r
+        return -1
+
+    def find_l(self, lc: np.ndarray, lw: np.ndarray) -> int:
+        for r, (a, b) in enumerate(self.sc_l):
+            if np.array_equal(lc, a) and np.array_equal(lw, b):
+                return r
+        return -1
+
+    def add_bc_scenario(self, d: np.ndarray, ns: Optional[List[int]] = None) -> bool:
+        """Add duration scenario d.  DRO-W: cuts only for the empirical samples ``ns`` (None = all samples);
+        an existing scenario only receives the missing (r, n) cuts.  Returns True if anything was added."""
         inst, m, fs = self.inst, self.m, self.fs
-        self.sc_d.append(d.copy())
-        cp = add_bc_recourse(fs, d, 0.0, c_w=self.cw)
+        r = self.find_d(d)
+        if r < 0:
+            self.sc_d.append(d.copy())
+            self.bc_copies.append(add_bc_recourse(fs, d, 0.0, c_w=self.cw))
+            self.bc_cuts.append(set())
+            r = len(self.sc_d) - 1
+        elif self.kind == "M":
+            return False
+        cp, d = self.bc_copies[r], self.sc_d[r]
         if self.kind == "M":
             cuts = []
             for b in range(inst.B):
@@ -155,23 +178,34 @@ class DROMaster:
                     for j, v in cb.items(): t[j] = t.get(j, 0.0) + v
                 t[self.dbc[0]] = -1.0
                 m.add(t, hi=0.0)
-        else:
-            N = self.emp.n
-            for n in range(N):
-                for b in range(inst.B):
-                    t = dict(cp.cost_terms[b])
-                    for i in range(inst.I):
-                        if (i, b) in self.kappa:
-                            dev = abs(float(d[i]) - float(self.emp.d[n, i]))
-                            if dev > 0:
-                                t[self.kappa[(i, b)]] = t.get(self.kappa[(i, b)], 0.0) - dev
-                    t[self.dbc_n[n][b]] = t.get(self.dbc_n[n][b], 0.0) - 1.0
-                    m.add(t, hi=0.0)
+            return True
+        added = False
+        for n in (range(self.emp.n) if ns is None else ns):
+            if n in self.bc_cuts[r]:
+                continue
+            self.bc_cuts[r].add(n); added = True
+            for b in range(inst.B):
+                t = dict(cp.cost_terms[b])
+                for i in range(inst.I):
+                    if (i, b) in self.kappa:
+                        dev = abs(float(d[i]) - float(self.emp.d[n, i]))
+                        if dev > 0:
+                            t[self.kappa[(i, b)]] = t.get(self.kappa[(i, b)], 0.0) - dev
+                t[self.dbc_n[n][b]] = t.get(self.dbc_n[n][b], 0.0) - 1.0
+                m.add(t, hi=0.0)
+        return added
 
-    def add_down_scenario(self, lc: np.ndarray, lw: np.ndarray):
+    def add_down_scenario(self, lc: np.ndarray, lw: np.ndarray, ns: Optional[List[int]] = None) -> bool:
         inst, m, fs = self.inst, self.m, self.fs
-        self.sc_l.append((lc.copy(), lw.copy()))
-        cp = add_down_recourse(fs, lc, lw, 0.0)
+        r = self.find_l(lc, lw)
+        if r < 0:
+            self.sc_l.append((lc.copy(), lw.copy()))
+            self.down_copies.append(add_down_recourse(fs, lc, lw, 0.0))
+            self.down_cuts.append(set())
+            r = len(self.sc_l) - 1
+        elif self.kind == "M":
+            return False
+        cp, (lc, lw) = self.down_copies[r], self.sc_l[r]
         if self.kind == "M":
             t = dict(cp.cost_terms)
             for i in range(inst.I):
@@ -179,56 +213,227 @@ class DROMaster:
                 t[self.zetas[i]] = t.get(self.zetas[i], 0.0) - float(lw[i])
             t[self.ddown] = -1.0
             m.add(t, hi=0.0)
-        else:
-            for n in range(self.emp.n):
-                t = dict(cp.cost_terms)
-                for i in range(inst.I):
-                    dev = abs(int(lc[i]) - int(self.emp.lc[n, i])) + abs(int(lw[i]) - int(self.emp.lw[n, i]))
-                    if dev:
-                        t[self.pi[i]] = t.get(self.pi[i], 0.0) - dev
-                t[self.ddown_n[n]] = t.get(self.ddown_n[n], 0.0) - 1.0
-                m.add(t, hi=0.0)
+            return True
+        added = False
+        for n in (range(self.emp.n) if ns is None else ns):
+            if n in self.down_cuts[r]:
+                continue
+            self.down_cuts[r].add(n); added = True
+            t = dict(cp.cost_terms)
+            for i in range(inst.I):
+                dev = abs(int(lc[i]) - int(self.emp.lc[n, i])) + abs(int(lw[i]) - int(self.emp.lw[n, i]))
+                if dev:
+                    t[self.pi[i]] = t.get(self.pi[i], 0.0) - dev
+            t[self.ddown_n[n]] = t.get(self.ddown_n[n], 0.0) - 1.0
+            m.add(t, hi=0.0)
+        return added
+
+    def plan_bounds(self, sol: Solution) -> Dict[int, Tuple[float, float]]:
+        """Column-bound overrides that fix (x, xp, s) to the plan ``sol`` (everything else stays free)."""
+        fs, inst = self.fs, self.inst
+        bd: Dict[int, Tuple[float, float]] = {}
+        for (i, b, k), j in fs.x.items():
+            v = 1.0 if (int(sol.block[i]) == b and int(sol.pos[i]) == k) else 0.0
+            bd[j] = (v, v)
+        for i in range(inst.I):
+            v = 1.0 if sol.block[i] < 0 else 0.0
+            bd[fs.xp[i]] = (v, v)
+        for (b, k), j in fs.s.items():
+            v = float(sol.start.get((b, k), 0.0)); bd[j] = (v, v)
+        return bd
 
     # ------------------------------------------------------------------ master solve
-    def solve(self, time_limit: float):
-        res = self.m.solve(time_limit=time_limit, gap=(self.p.master_gap if self.p.master_gap is not None else min(self.p.gap / 4, 1e-3)), threads=self.p.threads)   # no warm start: a partial hint was accepted by HiGHS as an (invalid) incumbent
+    def solve(self, time_limit: float, gap: Optional[float] = None, start=None, bounds=None):
+        if gap is None:
+            gap = self.p.master_gap if self.p.master_gap is not None else min(self.p.gap / 4, 1e-3)
+        # MIP start only as a complete, verified-feasible vector (a partial hint was accepted by HiGHS as an invalid incumbent)
+        res = self.m.solve(time_limit=time_limit, gap=gap, threads=self.p.threads, start=start, bounds=bounds)
         if not res.ok:
             raise RuntimeError(f"master failed: {res.status}")
         sol = self.fs.extract(res.x)
         return res, sol
 
 
+def _separate(M: DROMaster, x: np.ndarray, sol: Solution, obj: float):
+    """Exact worst case at the master point x.  Returns (true objective of (sol, multipliers in x), violated
+    duration scenarios [(violation, d, n)], violated LOS scenarios [(violation, lc, lw, n)]); n = sample (DRO-W)."""
+    inst, params, kind = M.inst, M.p, M.kind
+    method = params.sub_method
+    new_d: list = []; new_l: list = []
+    if kind == "M":
+        rho = np.array([x[j] for j in M.rho])
+        sumV = 0.0; sumdelta = 0.0; viol_bc = 0.0
+        dstar = inst.mu_d.copy()
+        for b in range(inst.B):
+            v, d = bc_sub(inst, sol, b, rho=rho, method=method)
+            sumV += v
+            if params.multicut:
+                dl = x[M.dbc[b]]; sumdelta += dl; viol_bc += max(0.0, v - dl)
+            msk = ~np.isnan(d); dstar[msk] = d[msk]
+        if not params.multicut:
+            sumdelta = x[M.dbc[0]]; viol_bc = max(0.0, sumV - sumdelta)
+        V_down = d_down = 0.0
+        if M.downstream:
+            phi = np.array([x[j] for j in M.phi]); zeta = np.array([x[j] for j in M.zeta])
+            V_down, lcs, lws = down_sub(inst, sol, phi=phi, zeta=zeta)
+            d_down = x[M.ddown]
+            if V_down - d_down > 1e-6 * max(1.0, abs(V_down)):
+                new_l.append((V_down - d_down, lcs, lws, None))
+        if viol_bc > 1e-6 * max(1.0, abs(sumV)):
+            new_d.append((viol_bc, dstar, None))
+        return obj - sumdelta - d_down + sumV + V_down, new_d, new_l
+    emp = M.emp; N = emp.n
+    nu = float(x[M.nu]); phiw = float(x[M.phiw]) if M.downstream else 0.0
+    tot_extra = tot_delta = 0.0
+    for n in range(N):
+        dstar = emp.d[n].copy(); sumV = sumdelta = 0.0
+        for b in range(inst.B):
+            v, d = bc_sub(inst, sol, b, nu=nu, dn=emp.d[n], method=method)
+            sumV += v; sumdelta += x[M.dbc_n[n][b]]
+            msk = ~np.isnan(d); dstar[msk] = d[msk]
+        tot_extra += sumV / N; tot_delta += sumdelta / N
+        if sumV > sumdelta + 1e-6:
+            new_d.append((sumV - sumdelta, dstar, n))
+        if M.downstream:
+            v, lcs, lws = down_sub(inst, sol, phiW=phiw, lcn=emp.lc[n], lwn=emp.lw[n])
+            dn_ = x[M.ddown_n[n]]
+            tot_extra += v / N; tot_delta += dn_ / N
+            if v > dn_ + 1e-6:
+                new_l.append((v - dn_, lcs, lws, n))
+    return obj - tot_delta + tot_extra, new_d, new_l
+
+
+def _add(M: DROMaster, new_d: list, new_l: list, cap: int) -> int:
+    """Add the most violated scenarios.  DRO-M: one duration + one LOS scenario.  DRO-W: up to ``cap`` *new*
+    scenarios per kind, each with cuts for the sample that produced it (``w_cuts='own'``) or for all samples
+    ('all', the textbook variant); cuts of known scenarios for further samples are always added."""
+    added = 0
+    if M.kind == "M":
+        for _, d, _n in sorted(new_d, key=lambda z: -z[0])[:1]:
+            added += M.add_bc_scenario(d)
+        for _, lc, lw, _n in sorted(new_l, key=lambda z: -z[0])[:1]:
+            added += M.add_down_scenario(lc, lw)
+        return added
+    own = M.p.w_cuts == "own"
+    fresh = 0
+    for _, d, n in sorted(new_d, key=lambda z: -z[0]):
+        is_new = M.find_d(d) < 0
+        if is_new and fresh >= cap:
+            continue
+        if M.add_bc_scenario(d, [n] if own else None):
+            added += 1; fresh += is_new
+    fresh = 0
+    for _, lc, lw, n in sorted(new_l, key=lambda z: -z[0]):
+        is_new = M.find_l(lc, lw) < 0
+        if is_new and fresh >= cap:
+            continue
+        if M.add_down_scenario(lc, lw, [n] if own else None):
+            added += 1; fresh += is_new
+    return added
+
+
+def _sig(sol: Solution) -> tuple:
+    return tuple(int(b) for b in sol.block) + tuple(int(k) for k in sol.pos) + \
+        tuple(round(v, 6) for _, v in sorted(sol.start.items()))
+
+
+def _polish(M: DROMaster, sol: Solution, deadline: float, cap: int):
+    """C&CG with the plan fixed (an LP): the exact worst-case value of ``sol`` (the master's multipliers were chosen
+    against a few scenarios only, so its first estimate is loose), the worst-case scenarios it needs (they are valid
+    for the master too and are kept) and a complete feasible master vector for a MIP start.
+    Returns (upper bound on the plan's DRO objective, full vector or None, #added)."""
+    bd = M.plan_bounds(sol)
+    ub_best, xfull, n_added = np.inf, None, 0
+    while time.time() < deadline:
+        r = M.m.solve(time_limit=max(deadline - time.time(), 1.0), gap=1e-9, threads=M.p.threads, bounds=bd)
+        if not r.ok:
+            break
+        ub, nd, nl = _separate(M, r.x, sol, r.obj)
+        ub_best = min(ub_best, ub)
+        if ub - r.obj <= 1e-6 * max(1.0, abs(ub)):
+            xfull = r.x; break
+        a = _add(M, nd, nl, cap)
+        n_added += a
+        if a == 0:
+            xfull = r.x; break
+    return ub_best, xfull, n_added
+
+
+def _save_ck(path: str, M: DROMaster, state: dict):
+    import pickle, os
+    bc = [(d, sorted(M.bc_cuts[r]) if M.kind == "W" else None) for r, d in enumerate(M.sc_d)]
+    dn = [(lc, lw, sorted(M.down_cuts[r]) if M.kind == "W" else None) for r, (lc, lw) in enumerate(M.sc_l)]
+    tmp = path + ".tmp"
+    with open(tmp, "wb") as f:
+        pickle.dump(dict(state, kind=M.kind, I=M.inst.I, B=M.inst.B, bc=bc, down=dn), f)
+    os.replace(tmp, path)
+
+
 def solve_dro(inst: Instance, kind: str = "M", params: Params = Params(), downstream: bool = True,
               scheduling: bool = True, fixed: Optional[Solution] = None, empirical: Optional[Scenarios] = None) -> Result:
-    """Run C&CG.  kind = "M" (mean-support) or "W" (Wasserstein)."""
+    """Run C&CG.  kind = "M" (mean-support) or "W" (Wasserstein).
+
+    Accelerations (all keep LB / UB valid): ``polish`` re-optimises the multipliers of every new incumbent plan with the
+    plan fixed (exact UB) and hands the master a complete MIP start; ``w_cuts='own'`` adds DRO-W cuts per sample;
+    the master MIP gap shrinks with the C&CG gap; ``checkpoint`` saves the scenario set / bounds / incumbent after every
+    iteration and resumes from it (``time_limit`` is then the budget of this call, ``Result.time`` is cumulative)."""
+    import os, pickle
     t0 = time.time()
     log = params.log or (lambda s: None)
     if kind == "W" and empirical is None:
         empirical = sample_scenarios(inst, params.n_scenarios, np.random.default_rng(params.seed))
     M = DROMaster(inst, params, kind, downstream, scheduling, fixed, empirical)
-    nom = nominal_scenario(inst)
-    M.add_bc_scenario(nom.d[0])
-    if downstream:
-        M.add_down_scenario(nom.lc[0], nom.lw[0])
     LB, UB = -np.inf, np.inf
     best: Optional[Solution] = None
     hist: List[Dict[str, float]] = []
+    elapsed0 = 0.0
+    values: Dict[tuple, float] = {}               # polished plan -> UB
+    ck = params.checkpoint
+    if ck and os.path.exists(ck):
+        with open(ck, "rb") as f:
+            st = pickle.load(f)
+        if (st["kind"], st["I"], st["B"]) != (kind, inst.I, inst.B):
+            raise ValueError(f"checkpoint {ck} belongs to another run")
+        for d, ns in st["bc"]:
+            M.add_bc_scenario(np.asarray(d), ns)
+        for lc, lw, ns in st["down"]:
+            M.add_down_scenario(np.asarray(lc), np.asarray(lw), ns)
+        LB, UB, hist, elapsed0 = st["LB"], st["UB"], st["hist"], st["elapsed"]
+        best = st["best"]; values = st.get("values", {})
+        log(f"[{kind}] resumed from {ck}: LB {LB:.2f} UB {UB:.2f} |O|={len(M.sc_d)}/{len(M.sc_l)} after {elapsed0:.0f}s")
+    else:
+        nom = nominal_scenario(inst)
+        M.add_bc_scenario(nom.d[0])
+        if downstream:
+            M.add_down_scenario(nom.lc[0], nom.lw[0])
     status = "max_iter"
-    c = inst.costs
-    mu_c, mu_w = inst.mu_c, inst.mu_w
-    method = params.sub_method
-    t_sub_total = t_master_total = 0.0
-    for it in range(1, params.max_iter + 1):
+    cap = 1 if kind == "M" else (params.max_new_scenarios or max(2, (empirical.n // 3)))
+    t_sub_total = t_master_total = t_pol_total = 0.0
+    warm = None
+    do_polish = params.polish and fixed is None
+
+    def gap_of():
+        return (UB - LB) / max(abs(UB), 1e-9) if np.isfinite(UB) and np.isfinite(LB) else np.inf
+
+    if do_polish and best is not None:             # resumed: rebuild the MIP start for the incumbent
+        ub, warm, _ = _polish(M, best, time.time() + params.polish_time, cap)
+        UB = min(UB, ub)
+    it = len(hist)
+    while it < params.max_iter:
+        it += 1
         remaining = params.time_limit - (time.time() - t0)
         if remaining <= 0.5:
             status = "time_limit"; break
+        mg = params.master_gap if params.master_gap is not None else min(params.gap / 4, 1e-3)
+        if params.master_gap is not None and np.isfinite(gap_of()):
+            mg = min(mg, max(gap_of() / 4, params.gap / 2))
         tm = time.time()
         try:
-            res, sol = M.solve(min(params.master_time, remaining))
+            res, sol = M.solve(min(params.master_time, remaining), gap=mg, start=warm)
         except RuntimeError:
             # no incumbent within the per-master limit: retry once with a longer limit, else stop with what we have
             try:
-                res, sol = M.solve(min(3 * params.master_time, max(remaining - 1.0, 1.0)))
+                res, sol = M.solve(min(3 * params.master_time, max(remaining - 1.0, 1.0)), gap=mg, start=warm)
             except RuntimeError:
                 if best is None:
                     raise
@@ -237,89 +442,52 @@ def solve_dro(inst: Instance, kind: str = "M", params: Params = Params(), downst
         t_master = time.time() - tm
         t_master_total += t_master
         LB = max(LB, res.bound)
-        x = res.x
         ts = time.time()
-        # ---------------- separation
-        new_d: List[Tuple[float, np.ndarray]] = []       # (violation, scenario)
-        new_l: List[Tuple[float, np.ndarray, np.ndarray]] = []
-        if kind == "M":
-            rho = np.array([x[j] for j in M.rho])
-            sumV = 0.0; sumdelta = 0.0
-            dstar = inst.mu_d.copy()
-            viol_bc = 0.0
-            for b in range(inst.B):
-                v, d = bc_sub(inst, sol, b, rho=rho, method=method)
-                dl = x[M.dbc[b]] if params.multicut else None
-                sumV += v
-                if params.multicut:
-                    sumdelta += dl; viol_bc += max(0.0, v - dl)
-                msk = ~np.isnan(d)
-                dstar[msk] = d[msk]
-            if not params.multicut:
-                sumdelta = x[M.dbc[0]]; viol_bc = max(0.0, sumV - sumdelta)
-            V_down = 0.0; d_down = 0.0; viol_dn = 0.0; lcs = lws = None
-            if downstream:
-                phi = np.array([x[j] for j in M.phi]); zeta = np.array([x[j] for j in M.zeta])
-                V_down, lcs, lws = down_sub(inst, sol, phi=phi, zeta=zeta)
-                d_down = x[M.ddown]; viol_dn = max(0.0, V_down - d_down)
-            ub_true = res.obj - sumdelta - d_down + sumV + V_down
-            nv = (viol_bc, dstar)
-            if viol_bc > 0:
-                new_d.append((viol_bc, dstar))
-            if viol_dn > 0:
-                new_l.append((viol_dn, lcs, lws))
-        else:
-            N = empirical.n
-            nu = float(x[M.nu]); phiw = float(x[M.phiw]) if downstream else 0.0
-            tot_extra = 0.0; tot_delta = 0.0
-            for n in range(N):
-                dstar = empirical.d[n].copy(); sumV = 0.0; sumdelta = 0.0
-                for b in range(inst.B):
-                    v, d = bc_sub(inst, sol, b, nu=nu, dn=empirical.d[n], method=method)
-                    sumV += v; sumdelta += x[M.dbc_n[n][b]]
-                    msk = ~np.isnan(d); dstar[msk] = d[msk]
-                tot_extra += sumV / N; tot_delta += sumdelta / N
-                if sumV > sumdelta + 1e-6:
-                    new_d.append((sumV - sumdelta, dstar))
-                if downstream:
-                    v, lcs, lws = down_sub(inst, sol, phiW=phiw, lcn=empirical.lc[n], lwn=empirical.lw[n])
-                    dn_ = x[M.ddown_n[n]]
-                    tot_extra += v / N; tot_delta += dn_ / N
-                    if v > dn_ + 1e-6:
-                        new_l.append((v - dn_, lcs, lws))
-            ub_true = res.obj - tot_delta + tot_extra
+        ub_true, new_d, new_l = _separate(M, res.x, sol, res.obj)
         t_sub_total += time.time() - ts
         if ub_true < UB:
             UB, best = ub_true, sol.copy()
-        gap = (UB - LB) / max(abs(UB), 1e-9)
+        added = _add(M, new_d, new_l, cap) if gap_of() > params.gap else 0
+        tp = time.time(); warm = None; pol_added = 0
+        if do_polish and gap_of() > params.gap and remaining > 5:
+            deadline = min(t0 + params.time_limit, tp + params.polish_time)
+            sg = _sig(sol)
+            if sg not in values:
+                ub, xf, a = _polish(M, sol, deadline, cap)
+                values[sg] = ub; pol_added += a
+                if ub < UB:
+                    UB, best = ub, sol.copy()
+                if _sig(best) == sg:
+                    warm = xf
+            if warm is None and best is not None and time.time() < deadline:
+                ub, warm, a = _polish(M, best, deadline, cap)
+                pol_added += a; UB = min(UB, ub)
+            if warm is not None and len(warm) != M.m.n_vars:
+                warm = None
+        t_pol = time.time() - tp; t_pol_total += t_pol
+        gap = gap_of()
         hist.append(dict(iter=it, lb=float(LB), ub=float(UB), gap=float(gap), master_obj=float(res.obj),
-                         n_bc=len(M.sc_d), n_down=len(M.sc_l), t_master=t_master, t_sub=time.time() - ts,
-                         t_total=time.time() - t0, rows=M.m.n_rows, cols=M.m.n_vars))
+                         n_bc=len(M.sc_d), n_down=len(M.sc_l), t_master=t_master, t_sub=time.time() - ts - t_pol,
+                         t_polish=t_pol, t_total=elapsed0 + time.time() - t0, rows=M.m.n_rows, cols=M.m.n_vars,
+                         master_gap=float(mg), warm=bool(getattr(M.m, "start_used", False))))
         log(f"[{kind}] it {it:3d}  LB {LB:12.2f}  UB {UB:12.2f}  gap {100 * gap:6.3f}%  "
-            f"|O|={len(M.sc_d)}/{len(M.sc_l)}  master {t_master:5.1f}s sub {time.time() - ts:5.1f}s")
+            f"|O|={len(M.sc_d)}/{len(M.sc_l)}  master {t_master:5.1f}s (mg {100 * mg:.2f}%{' warm' if hist[-1]['warm'] else ''})"
+            f"  polish {t_pol:5.1f}s  rows {M.m.n_rows}")
+        if ck:
+            _save_ck(ck, M, dict(LB=float(LB), UB=float(UB), hist=hist, elapsed=elapsed0 + time.time() - t0,
+                                 best=best, values=values))
         if gap <= params.gap:
             status = "converged"; break
-        # ---------------- add scenarios
-        def dedup_d(d):
-            return any(np.allclose(d, e) for e in M.sc_d)
-        def dedup_l(lc, lw):
-            return any(np.array_equal(lc, a) and np.array_equal(lw, b) for a, b in M.sc_l)
-        added = 0
-        cap = 1 if kind == "M" else (params.max_new_scenarios or max(2, (empirical.n // 3)))
-        for v, d in sorted(new_d, key=lambda z: -z[0])[:cap]:
-            if not dedup_d(d):
-                M.add_bc_scenario(d); added += 1
-        for v, lc, lw in sorted(new_l, key=lambda z: -z[0])[:cap]:
-            if not dedup_l(lc, lw):
-                M.add_down_scenario(lc, lw); added += 1
-        if added == 0:
+        if added + pol_added == 0:
             status = "stalled"       # separation returns known scenarios: numerically converged
-            LB = max(LB, UB - 1e-6 * abs(UB)) if (UB - LB) / max(abs(UB), 1e-9) < 5 * params.gap else LB
+            LB = max(LB, UB - 1e-6 * abs(UB)) if gap < 5 * params.gap else LB
             break
     if best is None:
         raise RuntimeError("no solution found")
     final = mean_allocation(inst, best) if not scheduling else best
-    gap = max(0.0, (UB - LB) / max(abs(UB), 1e-9))
-    return Result(f"DRO-{kind}", final, float(UB), float(LB), float(gap), time.time() - t0, status, downstream, scheduling,
-                  history=hist, stats=dict(iters=len(hist), n_bc=len(M.sc_d), n_down=len(M.sc_l), n_sb=M.fs.n_sb,
-                                           t_master=t_master_total, t_sub=t_sub_total, rows=M.m.n_rows, cols=M.m.n_vars))
+    gap = max(0.0, gap_of())
+    return Result(f"DRO-{kind}", final, float(UB), float(LB), float(gap), elapsed0 + time.time() - t0, status, downstream,
+                  scheduling, history=hist,
+                  stats=dict(iters=len(hist), n_bc=len(M.sc_d), n_down=len(M.sc_l), n_sb=M.fs.n_sb,
+                             t_master=t_master_total, t_sub=t_sub_total, t_polish=t_pol_total, rows=M.m.n_rows,
+                             cols=M.m.n_vars))

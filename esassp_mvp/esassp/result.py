@@ -23,6 +23,10 @@ class Params:
     sub_method: str = "auto"              # "enum" | "milp" | "auto" for the BC sub-problem
     max_iter: int = 200
     max_new_scenarios: int | None = None  # DRO-W: scenarios added per C&CG iteration (default max(2, N//3)); smaller = smaller masters
+    polish: bool = True                   # DRO: exact UB of each new plan (fixed-plan LP C&CG) + complete MIP start
+    polish_time: float = 300.0            # DRO: time cap of one polishing call (s)
+    w_cuts: str = "own"                   # DRO-W: cuts of a new scenario for the sample that produced it ("own") or all ("all")
+    checkpoint: str | None = None         # DRO: pickle path; saved every iteration, resumed from if it exists
     solver_log: bool = False              # stream HiGHS' own log (SP extensive form) to stdout
     log: Any = None                       # callable(str)
 

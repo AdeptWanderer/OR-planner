@@ -1,0 +1,234 @@
+"""C&CG accelerations: plan polishing (exact UB + complete MIP start), per-sample DRO-W cuts, adaptive master gap,
+checkpoint / resume, and the MILP layer's start / bound-override / violation helpers.  Every acceleration must leave
+the optimum unchanged and the bounds valid."""
+import dataclasses
+import os
+
+import numpy as np
+import pytest
+
+from conftest import FASTP, tiny
+from esassp import sample_scenarios
+from esassp.dro import DROMaster, _polish, _sig, solve_dro
+from esassp.milp import Model
+from esassp.moment import wc_bc_mean
+
+VARIANTS = [dict(polish=False, w_cuts="all"), dict(polish=False, w_cuts="own"),
+            dict(polish=True, w_cuts="all"), dict(polish=True, w_cuts="own")]
+
+
+# ------------------------------------------------------------------ MILP layer
+def _knap():
+    m = Model()
+    a, b = m.binary(-3.0), m.binary(-2.0)
+    c = m.var(0, 5, -1.0)
+    m.add({a: 2, b: 2, c: 1}, hi=3.0)
+    return m, (a, b, c)
+
+
+def test_violation_zero_for_feasible_and_positive_for_infeasible():
+    m, (a, b, c) = _knap()
+    assert m.violation([1, 0, 1]) == 0.0
+    assert m.violation([1, 1, 0]) == pytest.approx(1.0)        # row 4 > 3
+    assert m.violation([0.5, 0, 0]) == pytest.approx(0.5)      # integrality
+    assert m.violation([0, 0, 6]) >= 1.0                        # bound
+    assert m.violation([0, 0]) == float("inf")                  # wrong length
+
+
+def test_violation_handles_empty_rows():
+    m = Model(); x = m.var(0, 1)
+    m.add({}, lo=-1.0, hi=1.0); m.add({x: 1.0}, lo=0.5)
+    assert m.violation([1.0]) == 0.0 and m.violation([0.0]) == pytest.approx(0.5)
+
+
+def test_feasible_start_is_used_and_optimum_unchanged():
+    m, _ = _knap()
+    r0 = m.solve(gap=0)
+    r1 = m.solve(gap=0, start=[0, 1, 1])
+    assert m.start_used
+    assert r1.obj == pytest.approx(r0.obj) == pytest.approx(-4.0)
+
+
+def test_infeasible_or_partial_start_is_ignored():
+    m, _ = _knap()
+    m.solve(gap=0, start=[1, 1, 1]); assert not m.start_used
+    m.solve(gap=0, start=[1, 0]); assert not m.start_used
+
+
+def test_bounds_override_is_temporary():
+    m, (a, b, c) = _knap()
+    r = m.solve(gap=0, bounds={a: (0.0, 0.0)})
+    assert r.x[a] == pytest.approx(0.0)
+    assert m.lb[a] == 0.0 and m.ub[a] == 1.0
+    assert m.solve(gap=0).obj == pytest.approx(-4.0)
+
+
+def test_reported_objective_always_equals_c_dot_x():
+    """Guard against the HiGHS 1.16 bad-start behaviour (start returned unchanged with a wrong objective)."""
+    inst = tiny(1, 8)
+    seen = []
+    orig = Model.solve
+
+    def spy(self, *a, **k):
+        r = orig(self, *a, **k)
+        if r.x is not None:
+            seen.append((r.obj, float(np.dot(self.cost, r.x))))
+        return r
+    import esassp.milp as ML
+    try:
+        ML.Model.solve = spy
+        solve_dro(inst, "W", dataclasses.replace(FASTP, polish=True))
+    finally:
+        ML.Model.solve = orig
+    assert seen and all(abs(o - cx) <= 1e-6 * max(1, abs(cx)) for o, cx in seen)
+
+
+# ------------------------------------------------------------------ same optimum under every variant
+@pytest.mark.parametrize("seed", [1, 2, 3])
+@pytest.mark.parametrize("kind", ["M", "W"])
+def test_all_variants_reach_the_same_optimum(kind, seed):
+    inst = tiny(seed, 8)
+    vals = []
+    for v in VARIANTS:
+        r = solve_dro(inst, kind, dataclasses.replace(FASTP, **v))
+        assert r.status in ("converged", "stalled"), (v, r.status)
+        assert r.lower_bound <= r.objective + 1e-5 * abs(r.objective)
+        vals.append(r.objective)
+    assert max(vals) - min(vals) <= 1e-4 * abs(vals[0]), vals
+
+
+@pytest.mark.parametrize("kind", ["M", "W"])
+def test_polish_variant_bounds_valid_every_iteration(kind):
+    inst = tiny(4, 9)
+    r = solve_dro(inst, kind, dataclasses.replace(FASTP, polish=True))
+    opt = solve_dro(inst, kind, dataclasses.replace(FASTP, polish=False)).objective
+    for h in r.history:
+        assert h["lb"] <= opt + 1e-5 * abs(opt)
+        assert h["ub"] >= opt - 1e-5 * abs(opt)
+        assert h["lb"] <= h["ub"] + 1e-5 * abs(h["ub"])
+
+
+def test_polish_value_of_a_plan_equals_moment_lp_without_downstream():
+    """_polish on a fixed plan returns its exact DRO-M value (BC part = moment LP)."""
+    inst = tiny(5, 7)
+    p = dataclasses.replace(FASTP, polish=False)
+    r = solve_dro(inst, "M", p, downstream=False)
+    sol = r.solution
+    M = DROMaster(inst, p, "M", downstream=False)
+    from esassp.evaluate import nominal_scenario, first_stage_cost
+    M.add_bc_scenario(nominal_scenario(inst).d[0])
+    import time
+    ub, xfull, _ = _polish(M, sol, time.time() + 30, 1)
+    exact = first_stage_cost(inst, sol) + wc_bc_mean(inst, sol)
+    assert ub == pytest.approx(exact, rel=1e-6)
+    assert xfull is not None and M.m.violation(xfull) <= 1e-6
+
+
+def test_polish_start_vector_is_feasible_for_the_master():
+    inst = tiny(6, 8)
+    p = dataclasses.replace(FASTP, polish=False)
+    sol = solve_dro(inst, "W", p).solution
+    emp = sample_scenarios(inst, p.n_scenarios, np.random.default_rng(p.seed))
+    M = DROMaster(inst, p, "W", empirical=emp)
+    from esassp.evaluate import nominal_scenario
+    nom = nominal_scenario(inst)
+    M.add_bc_scenario(nom.d[0]); M.add_down_scenario(nom.lc[0], nom.lw[0])
+    import time
+    ub, xfull, added = _polish(M, sol, time.time() + 30, 3)
+    assert xfull is not None and len(xfull) == M.m.n_vars and M.m.violation(xfull) <= 1e-6
+    assert np.isfinite(ub)
+
+
+def test_own_cuts_master_is_smaller_than_all_cuts():
+    inst = tiny(2, 8)
+    big = solve_dro(inst, "W", dataclasses.replace(FASTP, polish=False, w_cuts="all", n_scenarios=6))
+    small = solve_dro(inst, "W", dataclasses.replace(FASTP, polish=False, w_cuts="own", n_scenarios=6))
+    assert small.objective == pytest.approx(big.objective, rel=1e-5)
+    rows_per_sc_big = big.stats["rows"] / max(1, big.stats["n_bc"] + big.stats["n_down"])
+    rows_per_sc_small = small.stats["rows"] / max(1, small.stats["n_bc"] + small.stats["n_down"])
+    assert rows_per_sc_small <= rows_per_sc_big + 1e-9
+
+
+def test_existing_scenario_gets_only_missing_cuts():
+    inst = tiny(1, 6)
+    p = dataclasses.replace(FASTP, n_scenarios=3)
+    emp = sample_scenarios(inst, 3, np.random.default_rng(1))
+    M = DROMaster(inst, p, "W", empirical=emp)
+    d = inst.mu_d.copy()
+    assert M.add_bc_scenario(d, [0])
+    r0 = M.m.n_rows
+    assert not M.add_bc_scenario(d, [0])                     # nothing new
+    assert M.m.n_rows == r0
+    assert M.add_bc_scenario(d, [0, 2])                      # only n = 2 added
+    assert M.m.n_rows == r0 + inst.B and M.bc_cuts[0] == {0, 2} and len(M.sc_d) == 1
+
+
+def test_dro_m_duplicate_scenario_not_added():
+    inst = tiny(1, 6)
+    M = DROMaster(inst, FASTP, "M")
+    assert M.add_bc_scenario(inst.mu_d.copy())
+    assert not M.add_bc_scenario(inst.mu_d.copy())
+    assert M.add_down_scenario(inst.mu_c.round(), inst.mu_w.round())
+    assert not M.add_down_scenario(inst.mu_c.round(), inst.mu_w.round())
+
+
+def test_plan_bounds_fix_exactly_the_plan():
+    inst = tiny(3, 7)
+    sol = solve_dro(inst, "M", dataclasses.replace(FASTP, polish=False)).solution
+    M = DROMaster(inst, FASTP, "M")
+    bd = M.plan_bounds(sol)
+    ones = [key for key, j in M.fs.x.items() if bd[j][0] == 1.0]
+    assert len(ones) == int((sol.block >= 0).sum())
+    assert all(sol.block[i] == b and sol.pos[i] == k for i, b, k in ones)
+    assert all(bd[M.fs.xp[i]][0] == float(sol.block[i] < 0) for i in range(inst.I))
+
+
+def test_signature_distinguishes_plans():
+    inst = tiny(3, 7)
+    sol = solve_dro(inst, "M", dataclasses.replace(FASTP, polish=False)).solution
+    s2 = sol.copy(); s2.start[next(iter(s2.start))] += 1.0
+    assert _sig(sol) == _sig(sol.copy()) and _sig(sol) != _sig(s2)
+
+
+# ------------------------------------------------------------------ checkpoint / resume
+@pytest.mark.parametrize("kind", ["M", "W"])
+def test_interrupted_then_resumed_equals_uninterrupted(kind, tmp_path):
+    inst = tiny(2, 9)
+    full = solve_dro(inst, kind, dataclasses.replace(FASTP))
+    ck = str(tmp_path / f"ck_{kind}.pkl")
+    part = solve_dro(inst, kind, dataclasses.replace(FASTP, checkpoint=ck, max_iter=1))
+    assert os.path.exists(ck) and len(part.history) == 1
+    res = solve_dro(inst, kind, dataclasses.replace(FASTP, checkpoint=ck))
+    assert res.objective == pytest.approx(full.objective, rel=1e-5)
+    assert res.status in ("converged", "stalled")
+    assert res.history[0] == part.history[0]                 # history continues
+    assert [h["iter"] for h in res.history] == list(range(1, len(res.history) + 1))
+    assert res.time >= part.time
+
+
+def test_checkpoint_of_other_run_is_rejected(tmp_path):
+    ck = str(tmp_path / "ck.pkl")
+    solve_dro(tiny(2, 8), "M", dataclasses.replace(FASTP, checkpoint=ck, max_iter=1))
+    with pytest.raises(ValueError):
+        solve_dro(tiny(2, 8), "W", dataclasses.replace(FASTP, checkpoint=ck))
+
+
+def test_checkpoint_bounds_are_monotone_across_resumes(tmp_path):
+    inst = tiny(7, 9)
+    ck = str(tmp_path / "ck.pkl")
+    lbs, ubs = [], []
+    for _ in range(4):
+        r = solve_dro(inst, "W", dataclasses.replace(FASTP, checkpoint=ck, max_iter=len(lbs) + 1))
+        lbs.append(r.lower_bound); ubs.append(r.objective)
+        if r.status in ("converged", "stalled"):
+            break
+    assert all(b >= a - 1e-6 for a, b in zip(lbs, lbs[1:]))
+    assert all(b <= a + 1e-6 for a, b in zip(ubs, ubs[1:]))
+
+
+def test_adaptive_master_gap_never_above_configured():
+    inst = tiny(2, 9)
+    r = solve_dro(inst, "M", dataclasses.replace(FASTP, master_gap=0.05, gap=1e-4))
+    mgs = [h["master_gap"] for h in r.history]
+    assert all(g <= 0.05 + 1e-12 for g in mgs)
+    assert all(g >= 0.5e-4 - 1e-12 for g in mgs)

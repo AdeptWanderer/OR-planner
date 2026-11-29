@@ -1,7 +1,11 @@
 """Paper-scale run: ONE model on ONE instance with the paper's budget (N = 50, up to 2 h).
 
-usage: python benchmarks/run_paper_scale.py <model: SP|DRO-M|DRO-W> <kind: R|Case|M> <I> <beds: 10,7|5,2> <cost 1|2> <seed> <seconds> [downstream 0|1] [scheduling 0|1]
-Writes benchmarks/paper_scale/<tag>.json (final record) and <tag>.log (progress, flushed). One thread per process (HiGHS' MIP is mostly serial).
+usage: python benchmarks/run_paper_scale.py <model: SP|DRO-M|DRO-W> <kind: R|Case|M> <I> <beds: 10,7|5,2> <cost 1|2> <seed> <seconds> [downstream 0|1] [scheduling 0|1] [cap] [version]
+Writes benchmarks/paper_scale/<tag>.json (record, rewritten at the end of every call) and <tag>.log (progress, flushed).
+One thread per process (HiGHS' MIP is mostly serial).
+version "v2" (default) = accelerated C&CG (plan polishing + full MIP start, per-sample DRO-W cuts, adaptive master
+gap) with a checkpoint <tag>.ck.pkl: <seconds> is the budget of THIS call (keep it below the harness' 2 h limit) and
+calling again resumes; the JSON's time is cumulative.  version "v1" = the first runs (no acceleration, no checkpoint).
 """
 import json, sys, time
 from pathlib import Path
@@ -14,15 +18,19 @@ from esassp.experiment import instance_record, solution_record
 model, kind, I, beds, cost, seed, secs = sys.argv[1], sys.argv[2], int(sys.argv[3]), "(" + sys.argv[4] + ")", int(sys.argv[5]), int(sys.argv[6]), float(sys.argv[7])
 down = bool(int(sys.argv[8])) if len(sys.argv) > 8 else True
 sched = bool(int(sys.argv[9])) if len(sys.argv) > 9 else True
-cap = int(sys.argv[10]) if len(sys.argv) > 10 else None
-tag = f"{kind}{I}_{sys.argv[4].replace(',', '-')}_c{cost}_s{seed}_{model}" + ("" if down else "_nodown") + ("" if sched else "_nosched") + ("" if cap is None else f"_cap{cap}")
+cap = int(sys.argv[10]) if len(sys.argv) > 10 and sys.argv[10] not in ("", "-") else None
+ver = sys.argv[11] if len(sys.argv) > 11 else "v2"
+tag = f"{kind}{I}_{sys.argv[4].replace(',', '-')}_c{cost}_s{seed}_{model}" + ("" if down else "_nodown") + ("" if sched else "_nosched") + ("" if cap is None else f"_cap{cap}") + ("" if ver == "v1" else f"_{ver}")
 out = Path(__file__).resolve().parent / "paper_scale"
 logf = open(out / f"{tag}.log", "a")
 def log(s):
     logf.write(f"{time.strftime('%H:%M:%S')} {s}\n"); logf.flush()
 inst = paper_instance(kind, I, beds=beds, cost=cost, seed=seed)
 # seed controls the sampled scenarios (and type counts are deterministic for Case/R); N = 50 as in the paper
-p = Params(n_scenarios=50, time_limit=secs, master_time=min(600.0, secs / 2), gap=1e-3, master_gap=0.01, threads=1, seed=seed, eps_d=50.0, eps_l=5.0, log=log, solver_log=True, max_new_scenarios=cap)
+acc = {} if ver == "v1" else dict(polish=True, w_cuts="own", checkpoint=str(out / f"{tag}.ck.pkl"))
+if ver == "v1":
+    acc = dict(polish=False, w_cuts="all")
+p = Params(n_scenarios=50, time_limit=secs, master_time=min(600.0, secs / 2), gap=1e-3, master_gap=0.01, threads=1, seed=seed, eps_d=50.0, eps_l=5.0, log=log, solver_log=True, max_new_scenarios=cap, **acc)
 log(f"start {tag}: I={inst.I} B={inst.B} time_limit={secs}")
 t = time.time()
 res = solve(inst, model, p, downstream=down, scheduling=sched)

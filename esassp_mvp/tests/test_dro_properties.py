@@ -176,11 +176,11 @@ def test_master_without_incumbent_returns_best_so_far(monkeypatch):
     calls = {"n": 0}
     orig = D.DROMaster.solve
 
-    def flaky(self, tl):
+    def flaky(self, tl, **kw):
         calls["n"] += 1
         if calls["n"] >= 3:
             raise RuntimeError("master failed: Time limit reached")
-        return orig(self, tl)
+        return orig(self, tl, **kw)
     monkeypatch.setattr(D.DROMaster, "solve", flaky)
     r = solve_dro(inst, "M", Params(time_limit=60, gap=1e-9, threads=2))
     assert r.status in ("master_no_incumbent", "converged", "stalled")
@@ -189,6 +189,6 @@ def test_master_without_incumbent_returns_best_so_far(monkeypatch):
 
 def test_first_master_failure_still_raises(monkeypatch):
     import esassp.dro as D
-    monkeypatch.setattr(D.DROMaster, "solve", lambda self, tl: (_ for _ in ()).throw(RuntimeError("master failed")))
+    monkeypatch.setattr(D.DROMaster, "solve", lambda self, tl, **kw: (_ for _ in ()).throw(RuntimeError("master failed")))
     with pytest.raises(RuntimeError):
         solve_dro(tiny(2, 6), "M", Params(time_limit=20, threads=2))
