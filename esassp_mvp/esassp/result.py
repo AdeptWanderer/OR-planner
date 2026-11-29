@@ -23,7 +23,12 @@ class Params:
     sub_method: str = "auto"              # "enum" | "milp" | "auto" for the BC sub-problem
     max_iter: int = 200
     max_new_scenarios: int | None = None  # DRO-W: scenarios added per C&CG iteration (default max(2, N//3)); smaller = smaller masters
-    polish: bool = True                   # DRO: exact UB of each new plan (fixed-plan LP C&CG) + complete MIP start
+    polish: bool = True                   # DRO: exact UB of each new plan
+    polish_mode: str = "exact"            # "exact": value computed outside the master (master untouched);
+                                          # "lp": fixed-plan C&CG on the master (adds its scenarios to the master)
+    warm_start: bool = False              # "lp" mode only: complete MIP start (HiGHS 1.16 mishandles it at scale)
+    seed_plans: Any = None                # DRO: plans (e.g. the SP solution) whose exact value seeds the UB
+    init_lb: float | None = None          # DRO: a lower bound known from an earlier valid run
     polish_time: float = 300.0            # DRO: time cap of one polishing call (s)
     w_cuts: str = "own"                   # DRO-W: cuts of a new scenario for the sample that produced it ("own") or all ("all")
     checkpoint: str | None = None         # DRO: pickle path; saved every iteration, resumed from if it exists

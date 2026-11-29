@@ -19,7 +19,7 @@ from .model import Instance, Solution
 from .subproblems import _block_cost_rows
 
 
-def wc_bc_mean(inst: Instance, sol: Solution) -> float:
+def wc_bc_mean(inst: Instance, sol: Solution, c_w: Optional[float] = None) -> float:
     total = 0.0
     for b in range(inst.B):
         order = sol.order(b)
@@ -29,7 +29,7 @@ def wc_bc_mean(inst: Instance, sol: Solution) -> float:
             continue
         lo, hi, mu = inst.lo_d[order], inst.hi_d[order], inst.mu_d[order]
         V = np.array(list(itertools.product(*[(lo[k], hi[k]) for k in range(m)])))
-        q = _block_cost_rows(inst, sol, b, order, V)
+        q = _block_cost_rows(inst, sol, b, order, V, c_w=c_w)
         A = np.vstack([V.T, np.ones(len(V))]); rhs = np.append(mu, 1.0)
         r = linprog(-q, A_eq=A, b_eq=rhs, bounds=(0, None), method="highs")
         if r.status != 0:

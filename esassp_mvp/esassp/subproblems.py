@@ -24,9 +24,11 @@ from .model import Instance, Solution
 
 
 # ============================================================================= BC
-def _block_cost_rows(inst: Instance, sol: Solution, b: int, order: Sequence[int], dm: np.ndarray) -> np.ndarray:
-    """Q_b for many duration rows dm (S, m) in sequence order (closed form of (4b)-(4e))."""
+def _block_cost_rows(inst: Instance, sol: Solution, b: int, order: Sequence[int], dm: np.ndarray,
+                     c_w: Optional[float] = None) -> np.ndarray:
+    """Q_b for many duration rows dm (S, m) in sequence order (closed form of (4b)-(4e)); c_w overrides the waiting cost."""
     c = inst.costs
+    cw = c.w if c_w is None else c_w
     L = inst.blocks[b].length
     S, m = dm.shape
     if m == 0:
@@ -40,7 +42,7 @@ def _block_cost_rows(inst: Instance, sol: Solution, b: int, order: Sequence[int]
         end = w + sk + dm[:, k]
     over = np.maximum(0.0, end - L)
     idle = np.maximum(0.0, L - dm.sum(axis=1) + over)
-    return c.w * wsum + c.o * over + c.g * idle
+    return cw * wsum + c.o * over + c.g * idle
 
 
 def bc_sub(inst: Instance, sol: Solution, b: int, rho: Optional[np.ndarray] = None, nu: Optional[float] = None,

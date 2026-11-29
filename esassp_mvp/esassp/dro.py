@@ -431,6 +431,77 @@ def _polish(M: DROMaster, sol: Solution, deadline: float, cap: int):
     return ub_best, xfull, n_added
 
 
+def _min_convex_1d(f, lo: float, hi: float, deadline: float, tol: float = 1e-6, max_eval: int = 60):
+    """Minimise a convex piecewise-linear f on [lo, hi]; f(v) -> (value, subgradient).  1-D cutting planes with the
+    exact minimiser of the max of the lines (a handful of evaluations for a scalar multiplier).
+    Returns (best value = a valid upper bound on min f, argmin, lower bound)."""
+    pts = []
+    best_v, best_x = np.inf, lo
+
+    def model(x):
+        return max(v + g * (x - xi) for xi, v, g in pts)
+    for x in (lo, hi):
+        v, g = f(x); pts.append((x, v, g))
+        if v < best_v: best_v, best_x = v, x
+    lb = -np.inf
+    while len(pts) < max_eval and time.time() < deadline:
+        cand = {lo, hi}
+        for i in range(len(pts)):
+            for j in range(i + 1, len(pts)):
+                (xi, vi, gi), (xj, vj, gj) = pts[i], pts[j]
+                if abs(gi - gj) > 1e-12:
+                    x = (vj - vi + gi * xi - gj * xj) / (gi - gj)
+                    if lo <= x <= hi:
+                        cand.add(x)
+        x = min(cand, key=model); lb = model(x)
+        if best_v - lb <= tol * max(1.0, abs(best_v)):
+            break
+        v, g = f(x); pts.append((x, v, g))
+        if v < best_v: best_v, best_x = v, x
+    return best_v, best_x, lb
+
+
+def plan_value(M: DROMaster, sol: Solution, deadline: float) -> float:
+    """Exact DRO objective of a fixed plan, computed outside the master and without adding anything to it
+    (a valid upper bound for C&CG).  DRO-M: per-block moment LPs over the 2^m box vertices (durations) + in-out
+    stabilised Kelley on the LOS multipliers.  DRO-W: the two scalar multipliers (nu, phi_W) by 1-D cutting planes."""
+    inst, p = M.inst, M.p
+    val = first_stage_cost(inst, sol)
+    if M.kind == "M":
+        from .moment import wc_bc_mean
+        val += wc_bc_mean(inst, sol, c_w=M.cw)
+        if M.downstream:
+            v, _ = _down_kelley(M, sol, deadline)
+            val += v
+        return float(val)
+    emp, N = M.emp, M.emp.n
+
+    def f_bc(nu):
+        tot = dist = 0.0
+        for n in range(N):
+            for b in range(inst.B):
+                v, d = bc_sub(inst, sol, b, nu=nu, dn=emp.d[n], method=p.sub_method)
+                tot += v
+                msk = ~np.isnan(d)
+                dist += float(np.abs(d[msk] - emp.d[n][msk]).sum())
+        return p.eps_d * nu + tot / N, p.eps_d - dist / N
+    v_bc, _, _ = _min_convex_1d(f_bc, 0.0, M.nu_hi, deadline)
+    val += v_bc
+    if M.downstream:
+        sch = sol.block >= 0
+
+        def f_dn(phi):
+            tot = dist = 0.0
+            for n in range(N):
+                v, lcs, lws = down_sub(inst, sol, phiW=phi, lcn=emp.lc[n], lwn=emp.lw[n])
+                tot += v
+                dist += float(np.abs(lcs[sch] - emp.lc[n][sch]).sum() + np.abs(lws[sch] - emp.lw[n][sch]).sum())
+            return p.eps_l * phi + tot / N, p.eps_l - dist / N
+        v_dn, _, _ = _min_convex_1d(f_dn, 0.0, M.phiw_hi, deadline)
+        val += v_dn
+    return float(val)
+
+
 def _save_ck(path: str, M: DROMaster, state: dict):
     import pickle, os
     bc = [(d, sorted(M.bc_cuts[r]) if M.kind == "W" else None) for r, d in enumerate(M.sc_d)]
@@ -487,9 +558,20 @@ def solve_dro(inst: Instance, kind: str = "M", params: Params = Params(), downst
     def gap_of():
         return (UB - LB) / max(abs(UB), 1e-9) if np.isfinite(UB) and np.isfinite(LB) else np.inf
 
-    if do_polish and best is not None:             # resumed: rebuild the MIP start for the incumbent
+    if do_polish and params.polish_mode == "lp" and params.warm_start and best is not None:   # resumed: MIP start
         ub, warm, _ = _polish(M, best, time.time() + params.polish_time, cap)
         UB = min(UB, ub)
+    if do_polish:                                  # seed plans (e.g. other models' solutions): exact values are valid UBs
+        for sp in (params.seed_plans or []):
+            sg = _sig(sp)
+            if sg not in values:
+                values[sg] = plan_value(M, sp, time.time() + params.polish_time) if params.polish_mode == "exact" \
+                    else _polish(M, sp, time.time() + params.polish_time, cap)[0]
+                log(f"[{kind}] seed plan ({int((sp.block >= 0).sum())} surgeries): value {values[sg]:.2f}")
+                if values[sg] < UB:
+                    UB, best = values[sg], sp.copy()
+    if params.init_lb is not None:
+        LB = max(LB, params.init_lb)
     it = len(hist)
     while it < params.max_iter:
         it += 1
@@ -524,18 +606,24 @@ def solve_dro(inst: Instance, kind: str = "M", params: Params = Params(), downst
         if do_polish and gap_of() > params.gap and remaining > 5:
             deadline = min(t0 + params.time_limit, tp + params.polish_time)
             sg = _sig(sol)
-            if sg not in values:
-                ub, xf, a = _polish(M, sol, deadline, cap)
-                values[sg] = ub; pol_added += a
-                if ub < UB:
-                    UB, best = ub, sol.copy()
-                if _sig(best) == sg:
-                    warm = xf
-            if warm is None and best is not None and time.time() < deadline:
-                ub, warm, a = _polish(M, best, deadline, cap)
-                pol_added += a; UB = min(UB, ub)
-            if warm is not None and len(warm) != M.m.n_vars:
-                warm = None
+            if params.polish_mode == "exact":
+                if sg not in values:                       # exact value outside the master; the master is untouched
+                    values[sg] = plan_value(M, sol, deadline)
+                    if values[sg] < UB:
+                        UB, best = values[sg], sol.copy()
+            else:                                          # "lp": fixed-plan C&CG on the master (adds scenarios, MIP start)
+                if sg not in values:
+                    ub, xf, a = _polish(M, sol, deadline, cap)
+                    values[sg] = ub; pol_added += a
+                    if ub < UB:
+                        UB, best = ub, sol.copy()
+                    if _sig(best) == sg:
+                        warm = xf
+                if params.warm_start and warm is None and best is not None and time.time() < deadline:
+                    ub, warm, a = _polish(M, best, deadline, cap)
+                    pol_added += a; UB = min(UB, ub)
+                if not params.warm_start or (warm is not None and len(warm) != M.m.n_vars):
+                    warm = None
         t_pol = time.time() - tp; t_pol_total += t_pol
         gap = gap_of()
         hist.append(dict(iter=it, lb=float(LB), ub=float(UB), gap=float(gap), master_obj=float(res.obj),

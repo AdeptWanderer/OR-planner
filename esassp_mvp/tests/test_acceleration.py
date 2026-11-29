@@ -14,7 +14,9 @@ from esassp.milp import Model
 from esassp.moment import wc_bc_mean
 
 VARIANTS = [dict(polish=False, w_cuts="all"), dict(polish=False, w_cuts="own"),
-            dict(polish=True, w_cuts="all"), dict(polish=True, w_cuts="own")]
+            dict(polish=True, w_cuts="all"), dict(polish=True, w_cuts="own"),
+            dict(polish=True, polish_mode="lp", w_cuts="own"),
+            dict(polish=True, polish_mode="lp", warm_start=True, w_cuts="own")]
 
 
 # ------------------------------------------------------------------ MILP layer
@@ -265,3 +267,63 @@ def test_down_kelley_value_is_upper_bound_of_down_part():
     M.add_down_scenario(nom.lc[0], nom.lw[0])
     v, _ = _down_kelley(M, sol, time.time() + 30)
     assert v == pytest.approx(wc_down_mean(inst, sol), rel=1e-6, abs=1e-6)
+
+
+# ------------------------------------------------------------------ exact plan values outside the master
+@pytest.mark.parametrize("seed", [1, 2, 4])
+@pytest.mark.parametrize("kind", ["M", "W"])
+def test_plan_value_equals_fixed_plan_cng(kind, seed):
+    """plan_value (moment LPs + Kelley / 1-D cutting planes) == fixed-plan C&CG value, for any plan."""
+    import time
+    from esassp.dro import plan_value
+    inst = tiny(seed, 8)
+    p = dataclasses.replace(FASTP, polish=False)
+    sol = solve_dro(inst, kind, p).solution
+    emp = sample_scenarios(inst, p.n_scenarios, np.random.default_rng(p.seed)) if kind == "W" else None
+    ref = solve_dro(inst, kind, p, fixed=sol, empirical=emp).objective
+    M = DROMaster(inst, p, kind, empirical=emp)
+    from esassp.evaluate import nominal_scenario
+    nom = nominal_scenario(inst); M.add_down_scenario(nom.lc[0], nom.lw[0])
+    assert plan_value(M, sol, time.time() + 60) == pytest.approx(ref, rel=1e-5)
+
+
+@pytest.mark.parametrize("kind", ["M", "W"])
+def test_plan_value_leaves_master_untouched(kind):
+    import time
+    from esassp.dro import plan_value
+    inst = tiny(3, 8)
+    p = dataclasses.replace(FASTP, polish=False)
+    sol = solve_dro(inst, kind, p).solution
+    emp = sample_scenarios(inst, p.n_scenarios, np.random.default_rng(p.seed))
+    M = DROMaster(inst, p, kind, empirical=emp)
+    from esassp.evaluate import nominal_scenario
+    nom = nominal_scenario(inst); M.add_bc_scenario(nom.d[0]); M.add_down_scenario(nom.lc[0], nom.lw[0])
+    rows, cols, nd, nl = M.m.n_rows, M.m.n_vars, len(M.sc_d), len(M.sc_l)
+    plan_value(M, sol, time.time() + 60)
+    assert (M.m.n_rows, M.m.n_vars, len(M.sc_d), len(M.sc_l)) == (rows, cols, nd, nl)
+
+
+def test_min_convex_1d_finds_minimum_of_piecewise_linear():
+    import time
+    from esassp.dro import _min_convex_1d
+    f = lambda x: (max(3 - 2 * x, 0.5 * x - 2, 1.0 + 0.1 * x),
+                   -2.0 if 3 - 2 * x >= max(0.5 * x - 2, 1 + 0.1 * x) else (0.5 if 0.5 * x - 2 >= 1 + 0.1 * x else 0.1))
+    v, x, lb = _min_convex_1d(f, 0.0, 20.0, time.time() + 10)
+    # minimum where 3 - 2x = 1 + 0.1x  ->  x = 2/2.1
+    assert x == pytest.approx(2 / 2.1, rel=1e-6) and v == pytest.approx(1 + 0.1 * 2 / 2.1, rel=1e-6)
+    assert lb <= v + 1e-9
+
+
+def test_seed_plan_sets_initial_upper_bound():
+    inst = tiny(2, 8)
+    p = dataclasses.replace(FASTP, polish=False)
+    r0 = solve_dro(inst, "W", p)
+    r1 = solve_dro(inst, "W", dataclasses.replace(FASTP, seed_plans=[r0.solution], max_iter=1))
+    assert r1.history[0]["ub"] <= r0.objective + 1e-6 * abs(r0.objective)
+
+
+def test_init_lb_is_respected_and_still_valid():
+    inst = tiny(2, 8)
+    opt = solve_dro(inst, "M", dataclasses.replace(FASTP, polish=False)).objective
+    r = solve_dro(inst, "M", dataclasses.replace(FASTP, init_lb=0.9 * opt, max_iter=1))
+    assert r.history[0]["lb"] >= 0.9 * opt - 1e-9
