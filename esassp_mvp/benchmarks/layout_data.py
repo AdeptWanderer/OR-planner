@@ -15,8 +15,8 @@ out = dict(types=[t.name for t in inst.types], icu_beds=inst.icu_beds.tolist(), 
            mean_icu=[float(next(s.mu_c for s in inst.surgeries if s.type == k)) for k in range(len(inst.types))],
            mean_ward=[float(next(s.mu_w for s in inst.surgeries if s.type == k)) for k in range(len(inst.types))],
            K=[next(b.K for b in inst.blocks if b.types[0] == k) for k in range(len(inst.types))], plans={})
-for name, f in (("SP", "R70_10-7_c1_s1_SP.json"), ("DRO-M", "R70_10-7_c1_s1_DRO-M_v3.json")):
-    sol = solution_of(inst, json.load(open(D / f))["run"])
+for name, f in (("SP", "R70_10-7_c1_s1_SP.json"), ("DRO-M", "R70_10-7_c1_s1_DRO-M_best53.json")):
+    _j = json.load(open(D / f)); sol = solution_of(inst, _j.get("run", _j))
     cnt = np.zeros((len(inst.types), 5), int)
     for i in np.where(sol.block >= 0)[0]:
         b = inst.blocks[int(sol.block[i])]; cnt[b.types[0], b.day] += 1
