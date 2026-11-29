@@ -73,3 +73,10 @@ Read after the first version was built; the DOI of the article carries the suppl
 * **Appendix F**: Benders decomposition of the SP is *worse* than the direct MILP (gaps 11–23 % after 2 h) — consistent with solving SP as one MILP here.
 * **Sensitivity (App. J, R-130)**: SP schedules more surgeries than DRO-M, the gap widening as beds shrink (e.g. (5,5): 83 vs 68); raising c^icu = c^ward from
   100 to 1200 cuts DRO-M volume 127 → 60. Qualitatively reproducible with `paper_instance` and the app sliders.
+
+## 11. Paper's stopping rule and timing setup (from the PDFs, read 2026-11-29)
+* Algorithm 1 step 4.4: stop when (UB − LB)/UB ≤ ε, "where ε could be set to zero" — no numeric tolerance is given; treat as solved to optimality.
+* Table I.1 times are **means over five random instances** per (I, cost, beds) (§6.8); CPLEX 12.6.2, AMPL, 2 × 8-core Xeon 4208, 128 GB.
+* Appendix G.4: DRO-M on R-70, Cost 1, (10,7): **10 iterations, 610 s** with the VIs (21 iterations, 4 435 s without); R-100 w/o VIs stops at iteration 5 with 47 % gap.
+* Table G.1: without SB constraints DRO R-70 times rise (Cost 1: 610 → 1 120 s); SP does not solve R-100 in 2 h without SB.
+* §6.1: N = 50 chosen by MCO (approximation gaps 1–5 %); (ε_d, ε_l) = (50, 5) by cross-validation.

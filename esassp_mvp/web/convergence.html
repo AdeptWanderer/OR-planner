@@ -1,0 +1,183 @@
+<title>R-70 Bound Convergence</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column; a loop diagram, then one chart panel per model, then a status table. */
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --fg: #17202b; --muted: #5b6676; --rule: #d9dee5;
+  --v2: #0b7a75; --v1: #b26b12; --v1b: #8a5a9e; --paper: #c2333a; --band2: rgba(11,122,117,.14); --band1: rgba(178,107,18,.12);
+  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #10151c; --panel: #171e27; --fg: #e5eaf0; --muted: #98a3b3; --rule: #2a3442;
+  --v2: #3cc7bf; --v1: #e0a24f; --v1b: #b98fd0; --paper: #ff6b72; --band2: rgba(60,199,191,.16); --band1: rgba(224,162,79,.14); color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #10151c; --panel: #171e27; --fg: #e5eaf0; --muted: #98a3b3; --rule: #2a3442;
+  --v2: #3cc7bf; --v1: #e0a24f; --v1b: #b98fd0; --paper: #ff6b72; --band2: rgba(60,199,191,.16); --band1: rgba(224,162,79,.14); color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 15px; line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 48px; }
+main { max-width: 980px; margin: 0 auto; display: grid; gap: 28px; }
+h1 { font-size: 1.7rem; font-weight: 600; margin: 0; text-wrap: balance; }
+h2 { font-size: 1.15rem; font-weight: 600; margin: 0 0 4px; text-wrap: balance; }
+p { margin: 0; max-width: 70ch; }
+.lead { color: var(--muted); }
+.panel { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 18px; display: grid; gap: 10px; min-width: 0; }
+.eyebrow { font-family: var(--mono); font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: .85rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 18px; height: 0; border-top: 2.5px solid; display: inline-block; }
+.sw.d { border-top-style: dashed; }
+svg { display: block; width: 100%; height: auto; }
+svg text { font-family: var(--mono); font-size: 11px; fill: var(--muted); }
+.note { font-size: .85rem; color: var(--muted); }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: .88rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+th { font-weight: 500; color: var(--muted); }
+td.num { text-align: right; font-family: var(--mono); }
+.pill { font-family: var(--mono); font-size: .75rem; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--rule); }
+.pill.ok { color: var(--v2); border-color: var(--v2); }
+.pill.run { color: var(--v1); border-color: var(--v1); }
+.pill.bad { color: var(--paper); border-color: var(--paper); }
+.hint { border-left: 3px solid var(--v2); padding: 4px 0 4px 12px; font-size: .9rem; }
+</style>
+
+<main>
+  <header style="display:grid;gap:8px">
+    <div class="eyebrow">ESASSP · R-70 · (10,7) beds · Cost 1 · N = 50</div>
+    <h1>How the bounds close in on the optimum</h1>
+    <p class="lead">Every solver run keeps two numbers. The <b>lower bound</b> (LB) says "no plan can cost less than this". The <b>upper bound</b> (UB) is the cost of the best plan found so far. The optimum lies between them. A run is done when the band between them, the gap, closes.</p>
+  </header>
+
+  <section class="panel">
+    <div class="eyebrow">The loop behind DRO-M and DRO-W</div>
+    <h2>Column-and-constraint generation: covering the uncertainty one scenario at a time</h2>
+    <div class="scroll"><svg viewBox="0 0 900 250" role="img" aria-label="C&amp;CG loop diagram">
+      <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker></defs>
+      <rect x="20" y="40" width="250" height="120" rx="8" fill="var(--band2)" stroke="var(--v2)"/>
+      <text x="36" y="66" style="fill:var(--fg);font-size:13px;font-weight:600">1 · Master problem (MILP)</text>
+      <text x="36" y="88">plan x, s + multipliers ρ, φ, ζ</text>
+      <text x="36" y="106">protected only against the</text>
+      <text x="36" y="124">scenarios found so far (set O)</text>
+      <text x="36" y="146" style="fill:var(--v2)">its optimum → LB ↑</text>
+      <rect x="325" y="40" width="250" height="120" rx="8" fill="var(--band1)" stroke="var(--v1)"/>
+      <text x="341" y="66" style="fill:var(--fg);font-size:13px;font-weight:600">2 · Worst-case search</text>
+      <text x="341" y="88">for that plan: which durations</text>
+      <text x="341" y="106">and ICU/ward stays hurt most?</text>
+      <text x="341" y="124">(box vertices / lattice MILP)</text>
+      <text x="341" y="146" style="fill:var(--v1)">plan's true cost → UB ↓</text>
+      <rect x="630" y="40" width="250" height="120" rx="8" fill="none" stroke="var(--rule)"/>
+      <text x="646" y="66" style="fill:var(--fg);font-size:13px;font-weight:600">3 · Cover it</text>
+      <text x="646" y="88">add that worst scenario to O</text>
+      <text x="646" y="106">(a recourse copy + cuts),</text>
+      <text x="646" y="124">so the master must now pay</text>
+      <text x="646" y="146">for it too</text>
+      <path d="M270,100 L322,100" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#ah)"/>
+      <path d="M575,100 L627,100" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#ah)"/>
+      <path d="M755,160 C755,225 145,225 145,163" fill="none" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#ah)"/>
+      <text x="360" y="222">repeat until UB − LB ≤ ε·UB  (paper: ε "could be set to zero")</text>
+    </svg></div>
+    <p class="hint">Hint: O never has to contain every scenario, only the few that are the worst case for some plan the master likes. When the master's plan is already covered, the worst-case search finds nothing new and LB = UB. SP skips the loop: it is one big MILP over all 50 sampled scenarios, and HiGHS's branch-and-bound closes the gap from both sides.</p>
+    <p class="note">v2 change: in step 2 we now also re-fit the multipliers for the fixed plan (a small LP), which gives the plan's exact worst-case cost. In v1 the UB used the master's multipliers, fitted to too few scenarios, so it stayed high (the v1 DRO-M upper bound is 396k; the same plan's exact DRO-W value is 330k).</p>
+  </section>
+
+  <div id="charts" style="display:grid;gap:28px"></div>
+
+  <section class="panel">
+    <div class="eyebrow">Where every run stands</div>
+    <div class="scroll"><table id="status"><thead><tr><th>Run</th><th>Status</th><th>Time (s)</th><th>LB</th><th>UB</th><th>Gap</th><th>Paper time (s)</th></tr></thead><tbody></tbody></table></div>
+    <p class="note">Paper times: Table I.1, mean of five random R-70 instances, CPLEX 12.6.2 on 16 cores. DRO-M in the paper: 10 iterations (Appendix G.4). Ours: HiGHS 1.16, one thread per run. LB values below the chart floor (early DRO-W iterations go negative) are drawn at the floor.</p>
+  </section>
+</main>
+
+<script>
+const fmtK = v => (v / 1000).toFixed(0) + "k";
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const STYLE = { "v2": ["--v2", "--band2"], "v1": ["--v1", "--band1"], "v1b": ["--v1b", "--band1"] };
+
+function runStyle(r) {
+  if (r.version === "v2") return STYLE.v2;
+  if (/cap/.test(r.name)) return STYLE.v1b;
+  return STYLE.v1;
+}
+
+function status(r) {
+  const g = r.final.gap;
+  if (g <= 1e-3) return ["converged", "ok"];
+  if (r.version === "v2") return ["running", "run"];
+  if (/cap/.test(r.name)) return ["killed, no plan", "bad"];
+  if (r.model === "DRO-W") return ["stopped early", "bad"];
+  return ["time limit", "run"];
+}
+
+function chart(model, runs, paper) {
+  const W = 900, H = 330, L = 64, R = 16, T = 16, B = 40;
+  const tmax = Math.max(7200, ...runs.map(r => r.final.t)) * 1.02;
+  const all = runs.flatMap(r => r.points.flatMap(p => [p.ub, p.lb]));
+  let ymin = 280000, ymax = Math.min(Math.max(...runs.map(r => r.points[0].ub)) * 1.02, 440000);
+  ymax = Math.max(ymax, 360000);
+  const X = t => L + (t / tmax) * (W - L - R);
+  const Y = v => T + (1 - (Math.max(ymin, Math.min(ymax, v)) - ymin) / (ymax - ymin)) * (H - T - B);
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${model} lower and upper bounds over time">`;
+  for (let v = Math.ceil(ymin / 20000) * 20000; v <= ymax; v += 20000)
+    s += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--rule)"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end">${fmtK(v)}</text>`;
+  for (let t = 0; t <= tmax; t += 1800)
+    s += `<text x="${X(t)}" y="${H - B + 18}" text-anchor="middle">${t === 0 ? "0" : (t / 3600).toFixed(1) + " h"}</text>`;
+  s += `<line x1="${X(7200)}" x2="${X(7200)}" y1="${T}" y2="${H - B}" stroke="var(--muted)" stroke-dasharray="2 4"/>`;
+  s += `<text x="${X(7200) - 6}" y="${T + 12}" text-anchor="end">2 h budget</text>`;
+  if (paper) {
+    s += `<line x1="${X(paper)}" x2="${X(paper)}" y1="${T}" y2="${H - B}" stroke="var(--paper)" stroke-width="1.5"/>`;
+    s += `<text x="${X(paper) + 6}" y="${T + 12}" style="fill:var(--paper)">paper: ${paper} s</text>`;
+  }
+  for (const r of runs) {
+    const [c, band] = runStyle(r);
+    const pts = r.points;
+    const step = (key) => pts.map((p, i) => (i ? `L${X(p.t)},${Y(pts[i - 1][key])} ` : `M${X(p.t)},${Y(p[key])} `) + `L${X(p.t)},${Y(p[key])}`).join(" ");
+    const up = pts.map((p, i) => `${i ? "L" : "M"}${X(p.t)},${Y(p.ub)}`).join(" ");
+    const lo = pts.slice().reverse().map(p => `L${X(p.t)},${Y(p.lb)}`).join(" ");
+    s += `<path d="${up} ${lo} Z" fill="var(${band})" stroke="none"/>`;
+    s += `<path d="${step("ub")}" fill="none" stroke="var(${c})" stroke-width="2.2"/>`;
+    s += `<path d="${step("lb")}" fill="none" stroke="var(${c})" stroke-width="2.2" stroke-dasharray="6 4"/>`;
+    const e = pts[pts.length - 1];
+    s += `<circle cx="${X(e.t)}" cy="${Y(e.ub)}" r="3.5" fill="var(${c})"/><circle cx="${X(e.t)}" cy="${Y(e.lb)}" r="3.5" fill="var(${c})"/>`;
+  }
+  s += `<line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" stroke="var(--muted)"/>`;
+  s += `<text x="${L}" y="${H - 6}">wall time (cumulative across resumes)</text></svg>`;
+  return s;
+}
+
+function legend(runs) {
+  return `<div class="legend">` + runs.map(r => {
+    const c = runStyle(r)[0];
+    return `<span><i class="sw" style="border-color:var(${c})"></i><i class="sw d" style="border-color:var(${c})"></i>${r.name}: UB solid, LB dashed</span>`;
+  }).join("") + `<span><i class="sw" style="border-color:var(--paper)"></i>paper's solve time</span></div>`;
+}
+
+const BLURB = {
+  "SP": "One MILP with all 50 scenarios. Branch-and-bound pushes LB up and finds better plans (UB down); HiGHS stopped at the 2 h limit with a 0.44% gap. The paper's CPLEX solved it in 2 932 s.",
+  "DRO-M": "Mean-support ambiguity. v1 (amber) stalled with UB stuck near 400k because its upper bound used poorly fitted multipliers. v2 (teal) evaluates every plan exactly and warm-starts the master.",
+  "DRO-W": "Wasserstein ambiguity (ε_d = 50, ε_l = 5). v1 stopped when a master found no feasible point; the cap-5 retry was killed at 2 h. v2 starts at 354k and halved the gap in two iterations."
+};
+
+fetch("convergence.json").then(r => r.json()).then(d => {
+  const box = document.getElementById("charts");
+  for (const model of ["SP", "DRO-M", "DRO-W"]) {
+    const runs = d.runs.filter(r => r.model === model);
+    if (!runs.length) continue;
+    const sec = document.createElement("section");
+    sec.className = "panel";
+    sec.innerHTML = `<div class="eyebrow">${model}</div><h2>${model}: lower and upper bound over time</h2><p class="note">${BLURB[model]}</p>${legend(runs)}<div class="scroll">${chart(model, runs, d.paper_cpu[model])}</div>`;
+    box.appendChild(sec);
+  }
+  const tb = document.querySelector("#status tbody");
+  for (const r of d.runs) {
+    const [st, cls] = status(r);
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${r.name}</td><td><span class="pill ${cls}">${st}</span></td><td class="num">${r.final.t.toFixed(0)}</td><td class="num">${r.final.lb.toFixed(0)}</td><td class="num">${r.final.ub.toFixed(0)}</td><td class="num">${(100 * r.final.gap).toFixed(2)}%</td><td class="num">${d.paper_cpu[r.model] ?? "–"}</td>`;
+    tb.appendChild(tr);
+  }
+}).catch(() => {
+  document.getElementById("charts").innerHTML = `<section class="panel"><p>The run data (convergence.json) could not be loaded. Reload the page.</p></section>`;
+});
+</script>
