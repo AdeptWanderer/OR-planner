@@ -112,4 +112,4 @@ Status: **=** same as the paper · **≈** equivalent form · **≠** deliberate
 | (ε_d, ε_l) = (50, 5) | benchmark params | — | = |
 | Out-of-sample: N′ = 10 000, Δ ∈ {0, 0.2, 0.5}, PE / ME (§6.4–6.6) | `evaluate.sample_scenarios`, `kpi.py`, `eval_paper_scale.py` | `test_evaluate.py` | = |
 | Times: mean of 5 random instances per setting, CPLEX 12.6.2, 16 cores | one instance (seed 1), HiGHS 1.16, 1 thread | — | ≠ |
-| Paper DRO-M R-70 Cost 1: 10 iterations, 610 s (App. G.4) | ours: ≥ 27 iterations, not converged in 2 h (v1, master gap 1 %) | "paper" run in progress | ? (open: is master tolerance the cause?) |
+| Paper DRO-M R-70 Cost 1: 10 iterations, 610 s (App. G.4) | ours: ≥ 27 iterations, not converged in 2 h (v1, master gap 1 %); paper-faithful run (master gap 1e-4): **23.1 % gap after 10 iterations** (LB 321 182, UB 417 740) | `benchmarks/paper_scale/R70_10-7_c1_s1_DRO-M_paper.log` | ? open — master tolerance ruled out; remaining suspects: instance (paper averages 5 random R-70 instances, unknown draws), solver-specific choice among tied master optima |
