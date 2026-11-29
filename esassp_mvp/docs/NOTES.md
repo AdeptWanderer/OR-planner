@@ -112,4 +112,12 @@ Status: **=** same as the paper · **≈** equivalent form · **≠** deliberate
 | (ε_d, ε_l) = (50, 5) | benchmark params | — | = |
 | Out-of-sample: N′ = 10 000, Δ ∈ {0, 0.2, 0.5}, PE / ME (§6.4–6.6) | `evaluate.sample_scenarios`, `kpi.py`, `eval_paper_scale.py` | `test_evaluate.py` | = |
 | Times: mean of 5 random instances per setting, CPLEX 12.6.2, 16 cores | one instance (seed 1), HiGHS 1.16, 1 thread | — | ≠ |
-| Paper DRO-M R-70 Cost 1: 10 iterations, 610 s (App. G.4) | ours: ≥ 27 iterations, not converged in 2 h (v1, master gap 1 %); paper-faithful run (master gap 1e-4): **23.1 % gap after 10 iterations** (LB 321 182, UB 417 740) | `benchmarks/paper_scale/R70_10-7_c1_s1_DRO-M_paper.log` | ? open — ruled out: master tolerance (1e-4 run), solver (CPLEX 20.1 on NEOS, 4 threads, tracks the HiGHS run within ~1 % gap at iterations 1–6), multiplier bounds (identical to Prop. 5 / App. C.5). Remaining suspect: the instance draws (paper averages 5 random R-70 instances; generation details beyond Table G.7 not given) |
+| Paper DRO-M R-70 Cost 1: 10 iterations, 610 s (App. G.4) | ours: ≥ 27 iterations, not converged in 2 h (v1, master gap 1 %); paper-faithful run (master gap 1e-4): **23.1 % gap after 10 iterations** (LB 321 182, UB 417 740) | `benchmarks/paper_scale/R70_10-7_c1_s1_DRO-M_paper.log` | ? open — ruled out: master tolerance (1e-4 run), solver (CPLEX 20.1 on NEOS, 4 threads: 22.96 % gap after 10 iterations vs HiGHS 23.11 %; the two runs track each other within ~1.5 % at every iteration), multiplier bounds (identical to Prop. 5 / App. C.5). Remaining suspect: the instance draws (paper averages 5 random R-70 instances; generation details beyond Table G.7 not given) |
+
+## 13. CPLEX (NEOS) vs HiGHS on R-70 (2026-11-29)
+* NEOS gives CPLEX 20.1.0 **4 threads** (a request for 16 is capped). Uploads ≤ 16 MB, plain text only (gzip refused); our compact MPS writer halves HiGHS' file size.
+* SP, 2 h: CPLEX 4 threads → 65 surgeries, UB 318 601, LB 316 396, gap 0.69 %; HiGHS 1 thread → 65 surgeries, UB 317 801, LB 316 407, gap 0.44 %.
+  The paper's 2 932 s (CPLEX 12.6, 16 cores, mean of 5 instances) is not reproduced by CPLEX on 4 threads either.
+* DRO-M, Algorithm 1 as published, master gap 1e-4: CPLEX master solve times 8, 13, 85, 133 s at iterations 1–4 (HiGHS 8.5, 22, 70, 257 s); bounds per iteration
+  within ~1.5 % of the HiGHS run; 22.96 % gap after 10 iterations (paper: converged in 10). The solver is not the cause.
+* DRO-W masters (≥ 28k rows) take CPLEX on NEOS longer than HiGHS's 600 s cap without raising LB past the carried 319 094.
