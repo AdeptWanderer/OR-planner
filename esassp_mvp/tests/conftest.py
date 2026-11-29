@@ -47,3 +47,7 @@ def dro_m(inst):
 @pytest.fixture(scope="session")
 def small_cardiac():
     return generate_instance(12, "cardiac", 1, n_ors=1, beds="(5,2)")
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "slow: minutes-long cross-checks (deselect with -m 'not slow')")

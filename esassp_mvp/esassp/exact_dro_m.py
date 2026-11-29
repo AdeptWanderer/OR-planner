@@ -153,15 +153,30 @@ def cut_at(inst: Instance, D: Dist, y: np.ndarray, tie: str) -> Tuple[float, np.
         occ_c += np.einsum("i,sit->st", y[:, d], ac); occ_w += np.einsum("i,sit->st", y[:, d], aw)
     ex_c = occ_c - inst.icu_beds[None, :]; ex_w = occ_w - inst.ward_beds[None, :]
     q = c.c_icu * np.maximum(ex_c, 0).sum(1) + c.c_ward * np.maximum(ex_w, 0).sum(1)
-    h = D.scale * float(D.w @ q)
+    pen = mean_penalty(inst, D)                                                     # (I,) <= 0
+    sig = y.sum(1)
+    h = D.scale * (float(D.w @ q) + float(pen @ sig))
     if tie == "lo":
         sc = (ex_c > 1e-9).astype(float); sw = (ex_w > 1e-9).astype(float)
     else:
         sc = (ex_c > -1e-9).astype(float); sw = (ex_w > -1e-9).astype(float)
     g = np.zeros((inst.I, nd))
     for d in range(nd):
-        g[:, d] = D.scale * (c.c_icu * np.einsum("s,st,sit->i", D.w, sc, A_c[d]) + c.c_ward * np.einsum("s,st,sit->i", D.w, sw, A_w[d]))
+        g[:, d] = D.scale * (c.c_icu * np.einsum("s,st,sit->i", D.w, sc, A_c[d]) + c.c_ward * np.einsum("s,st,sit->i", D.w, sw, A_w[d])
+                             + pen)
     return h, g
+
+
+def mean_penalty(inst: Instance, D: Dist) -> np.ndarray:
+    """The multiplier bounds of the DRO-M dual (phi in [-c_ward, c_icu + c_ward], zeta in [0, c_ward], Prop. 5) turn the
+    mean constraints into priced ones: for a scheduled patient, E[l^c] above mu_c costs c_icu + c_ward per day, below
+    costs c_ward; E[l^w] above mu_w costs c_ward, below is free.  So the *bounded* worst case (the value our master,
+    C&CG and Kelley all compute) is  sup_P  E_P[Q(y, l)] + sum_i sigma_i(y) pen_i(P),  and for a fixed P that is convex
+    in y.  Returns pen (I,)."""
+    c = inst.costs
+    mc = D.w @ D.lc; mw = D.w @ D.lw
+    dc = mc - inst.mu_c; dw = mw - inst.mu_w
+    return -(np.where(dc > 0, (c.c_icu + c.c_ward) * dc, c.c_ward * (-dc)) + np.where(dw > 0, c.c_ward * dw, 0.0))
 
 
 def dist_from_pool(inst: Instance, sched: np.ndarray, pool: List[Tuple[Tuple[np.ndarray, np.ndarray], float]],
@@ -177,33 +192,23 @@ def dist_from_pool(inst: Instance, sched: np.ndarray, pool: List[Tuple[Tuple[np.
     Q = np.array([q for _, q in pool], float)
     m = Model()
     P = [m.var(0.0, 1.0, -float(Q[r])) for r in range(R)]
-    pen = 10.0 * (inst.costs.c_icu + inst.costs.c_ward) * inst.T
+    c = inst.costs
     m.add({j: 1.0 for j in P}, 1.0, 1.0)
     for k in range(len(idx)):
-        for arr, mu in ((LC, mc), (LW, mw)):
-            ep = m.var(0.0, INF, pen); en = m.var(0.0, INF, pen)
+        for arr, mu, up, dn in ((LC, mc, c.c_icu + c.c_ward, c.c_ward), (LW, mw, c.c_ward, 0.0)):
+            eu = m.var(0.0, INF, up); ed = m.var(0.0, INF, dn)       # mean - mu = eu - ed, priced as the bounded dual
             t = {P[r]: float(arr[r, k]) for r in range(R) if arr[r, k] != 0}
-            t[ep] = 1.0; t[en] = -1.0
+            t[eu] = -1.0; t[ed] = 1.0
             m.add(t, float(mu[k]), float(mu[k]))
     res = m.solve(time_limit=600, gap=1e-9)
     p = np.maximum(np.array([res.x[j] for j in P]), 0.0); p /= p.sum()
     keep = p > 1e-12
     p, LCk, LWk = p[keep], np.array([pool[r][0][0] for r in np.where(keep)[0]]), np.array([pool[r][0][1] for r in np.where(keep)[0]])
-    # mean repair factor
-    th = 0.0
-    for arr, mu, lo, hi in ((LC[keep], mc, inst.lo_c[idx], inst.hi_c[idx]), (LW[keep], mw, inst.lo_w[idx], inst.hi_w[idx])):
-        e = mu - p @ arr
-        room = np.where(e > 0, hi - (p @ arr), (p @ arr) - lo)
-        need = np.abs(e) / np.maximum(room, 1e-12)
-        need[np.abs(e) <= 1e-12] = 0.0
-        th = max(th, float(need.max(initial=0.0)))
-    if th >= 1.0:
-        return [], float(p @ Q[keep])
     out = []
-    for mode in modes:
+    for mode in modes:                     # mean deviations of scheduled patients are priced (mean_penalty), not repaired
         w, lc, lw = complete(inst, sched, p, LCk, LWk, mode)
-        out.append(Dist(w, lc, lw, scale=1.0 - th, tag=mode))
-    return out, float(p @ Q[keep])
+        out.append(Dist(w, lc, lw, scale=1.0, tag=mode))
+    return out, float(-res.obj)
 
 
 # --------------------------------------------------------------------------- master + Benders loop
@@ -241,7 +246,8 @@ def y_of(inst: Instance, sol: Solution, nd: int) -> np.ndarray:
 
 def solve_exact_dro_m(inst: Instance, params: Params = Params(), time_limit: float = 3600.0, gap: float = 1e-4,
                       checkpoint: Optional[str] = None, log=print, kelley_time: float = 900.0,
-                      seed_plans: Optional[List[Solution]] = None, max_iter: int = 10_000) -> dict:
+                      seed_plans: Optional[List[Solution]] = None, max_iter: int = 10_000,
+                      init_pool: Optional[List[Tuple[np.ndarray, np.ndarray]]] = None) -> dict:
     """Benders on the exchangeable reformulation: LB = master bound (exact BC tables + downstream cuts), UB = exact value
     of each master plan (table BC + stabilised-Kelley downstream upper bound).  Checkpointed every iteration."""
     import os, pickle
@@ -255,6 +261,13 @@ def solve_exact_dro_m(inst: Instance, params: Params = Params(), time_limit: flo
         log(f"[X] resumed: LB {st['lb']:.2f} UB {st['ub']:.2f} cuts {len(st['cuts'])} dists {len(st['dists'])} "
             f"pool {len(st['pool'])} after {st['elapsed']:.0f}s")
     el0 = st["elapsed"]
+    if init_pool and not st["pool"]:                       # LOS scenarios found by earlier runs: valid for any plan
+        seen_k = set()
+        for lc, lw in init_pool:
+            k2 = (np.asarray(lc, int).tobytes(), np.asarray(lw, int).tobytes())
+            if k2 not in seen_k:
+                seen_k.add(k2); st["pool"].append(((np.asarray(lc, int), np.asarray(lw, int)), 0.0))
+        log(f"[X] initial LOS pool: {len(st['pool'])} scenarios")
 
     def save():
         if checkpoint:
