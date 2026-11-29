@@ -8,3 +8,4 @@ benchmarks/paper_scale/*.ck.pkl
 benchmarks/paper_scale/run_*.out
 benchmarks/paper_scale/*_paper.log
 benchmarks/paper_scale/plan_values_*.json
+benchmarks/paper_scale/*_v3.log
