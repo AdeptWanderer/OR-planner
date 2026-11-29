@@ -171,3 +171,17 @@ ward LOS l^w. Models: **SP** (SAA), **DRO-M** (mean-support ambiguity), **DRO-W*
 * **mawk buffers its input**: an `awk` filter in a Monitor pipeline stays silent on low-volume logs; use `grep --line-buffered` (or `awk -W interactive`).
 * **Background jobs cap at 2 h** in this harness: every long run needs a checkpoint and a per-call budget below 2 h; a resumed run has no master point yet
   (anything that needs one, e.g. cut pruning, must handle that case).
+
+## Exploit instance structure before buying solver time (ESASSP exact DRO-M, 2026-11-29)
+* **Check the instance for exchangeability.** In R-70, every surgery of a type has identical data, and every block holds one type.
+  Under a mean-support ambiguity set, the worst-case BC cost then depends only on the block's count n. A 2^n-vertex LP per (type, n) gives an
+  exact table, so the hard BC part of the master disappears. Gate: the table must equal `wc_bc_mean` at the table's start times and never
+  exceed it elsewhere.
+* **A sup of convex functions is convex**: for fixed P, E_P[Q^down(y, l)] is convex in the patient-day incidence y. So any feasible worst-case
+  distribution gives a globally valid Benders cut, and the cut is tight where P is worst case.
+* **Match the bounded model, not the textbook one.** The first cuts used distributions with exact means. They were valid but far from tight,
+  because our master, C&CG and Kelley all bound the multipliers (Prop. 5), which prices mean deviations instead of forbidding them. The primal
+  must use the same prices (c_icu + c_ward up / c_ward down for ICU; c_ward up / 0 down for ward). Symptom: "primal" well below the Kelley UB
+  and Benders stalling at 1 %. After the fix, Case-10 closed to the C&CG optimum in about 2 min (C&CG: 812 s).
+* **Unscheduled patients need a marginal too**, or the cut is invalid for plans that schedule them. A two-point marginal with the exact mean,
+  comonotone across patients, keeps the distribution finite and exact.
