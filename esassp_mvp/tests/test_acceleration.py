@@ -386,3 +386,12 @@ def test_prune_drop_keeps_bounds_valid():
     ref = solve_dro(inst, "W", dataclasses.replace(FASTP)).objective
     r = solve_dro(inst, "W", dataclasses.replace(FASTP, max_master_mb=1e-6, prune_drop=True, max_iter=30))
     assert r.lower_bound <= ref + 1e-5 * abs(ref) and r.objective >= ref - 1e-5 * abs(ref)
+
+
+def test_resume_with_size_limit_keeps_bounds_valid(tmp_path):
+    inst = tiny(3, 8)
+    ref = solve_dro(inst, "W", dataclasses.replace(FASTP)).objective
+    ck = str(tmp_path / "ck.pkl")
+    solve_dro(inst, "W", dataclasses.replace(FASTP, checkpoint=ck, max_iter=2))
+    r = solve_dro(inst, "W", dataclasses.replace(FASTP, checkpoint=ck, max_master_mb=1e-6, prune_drop=True, max_iter=6))
+    assert r.lower_bound <= ref + 1e-5 * abs(ref) and r.objective >= ref - 1e-5 * abs(ref)

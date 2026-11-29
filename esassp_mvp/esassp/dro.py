@@ -648,6 +648,28 @@ def solve_dro(inst: Instance, kind: str = "M", params: Params = Params(), downst
         mg = params.master_gap if params.master_gap is not None else min(params.gap / 4, 1e-3)
         if params.master_gap is not None and np.isfinite(gap_of()):
             mg = min(mg, max(gap_of() / 4, params.gap / 2))
+        if params.max_master_mb and last is None and params.prune_drop and len(M.sc_d) > 2:
+            # resumed from a checkpoint: no master point yet to judge which cuts bind -> keep the nominal and the most
+            # recent scenarios until the master fits (any subset is a relaxation, LB stays valid)
+            import tempfile, os as _os
+            keep = len(M.sc_d)
+            while True:
+                with tempfile.NamedTemporaryFile(suffix=".mps", delete=False) as tf:
+                    fn = tf.name
+                M.m.write_mps_compact(fn); mb = _os.path.getsize(fn) / 1e6; _os.remove(fn)
+                if mb <= params.max_master_mb or keep <= 2:
+                    break
+                keep = max(2, int(keep * params.max_master_mb / mb * 0.9))
+                idx = [0] + list(range(max(1, len(M.sc_d) - keep + 1), len(M.sc_d)))
+                old_M = M
+                M = DROMaster(inst, params, kind, downstream, scheduling, fixed, empirical)
+                for r in idx:
+                    M.add_bc_scenario(old_M.sc_d[r], sorted(old_M.bc_cuts[r]) if kind == "W" else None)
+                lidx = [0] + list(range(max(1, len(old_M.sc_l) - keep + 1), len(old_M.sc_l)))
+                for r in lidx:
+                    if r < len(old_M.sc_l):
+                        M.add_down_scenario(old_M.sc_l[r][0], old_M.sc_l[r][1], sorted(old_M.down_cuts[r]) if kind == "W" else None)
+                log(f"[{kind}] resumed master {mb:.1f} MB > {params.max_master_mb} MB: kept {len(M.sc_d)}/{len(M.sc_l)} recent scenarios")
         if params.max_master_mb and last is not None:          # keep the master uploadable (NEOS: 16 MB)
             import tempfile, os as _os
             with tempfile.NamedTemporaryFile(suffix=".mps", delete=False) as tf:
