@@ -121,3 +121,35 @@ Status: **=** same as the paper · **≈** equivalent form · **≠** deliberate
 * DRO-M, Algorithm 1 as published, master gap 1e-4: CPLEX master solve times 8, 13, 85, 133 s at iterations 1–4 (HiGHS 8.5, 22, 70, 257 s); bounds per iteration
   within ~1.5 % of the HiGHS run; 22.96 % gap after 10 iterations (paper: converged in 10). The solver is not the cause.
 * DRO-W masters (≥ 28k rows) take CPLEX on NEOS longer than HiGHS's 600 s cap without raising LB past the carried 319 094.
+
+## 14. Due-diligence audit (2026-11-29): model, data, algorithm and reported numbers re-checked against both PDFs
+**Checked and consistent** (no error found):
+* First stage (2), BC recourse (4a)–(4e) incl. big-M and (4d) for every position, downstream (5a)–(5e) incl. stays beyond T not charged; SP (6).
+* Ambiguity sets (7), Props. 1–2 duals, Algorithm 1 steps 1–5 incl. the step-4.4 UB, multi-cut (24)/(25), VI (26) = Prop. 7
+  (our 0-based `K_b − k` equals the paper's `K_b − k + 1`), multiplier bounds of Prop. 5 / App. C.5, symmetry breaking (27)–(29).
+* R-I data: 10 types × I/10 surgeries each (App. G.3; = 7 per type for R-70), Table G.6 blocks (one room per type, Mon–Fri, 50 blocks),
+  Table G.7 means/SDs, Cost 1/2 (§6.1), c_ib = α c^o with α = 0.5 and ×1.5 for postponement (eq. 30), (10,7)/(5,2) beds, T = 7, L = 480.
+* Out-of-sample protocol (§6.4–6.5): gamma, durations clipped at [(1−Δ)lo, (1+Δ)hi], LOS mean (1+Δ)μ clipped at [lo, hi]; RelTC = (SP − DRO)/DRO.
+
+**Not specified in the paper, so our choice is a convention** (each could change the instance, none can be checked without the authors' files):
+* supports = 20/80 % quantiles "of actual data": we use gamma quantiles rounded to integers for LOS (e.g. VASCULAR ICU [1, 6], ENT/OPHTH [0, 0]);
+* DRO-M means μ: the mean of the clipped distribution (the table mean is outside some supports, e.g. ENT μ_c = 0.1 with support {0});
+* the SAA sample distribution (the paper's "IS" and "Δ = 0" columns of Table 5 differ, so its in-sample samples are not plain gamma);
+* K_b (we cap at 6 positions; not binding at R-70).
+
+**Reported numbers we can compare** (R-70, (10,7), Cost 1):
+* SP volume 65 = paper 65. Mean PE over the week, Δ = 0: ICU SP 0.27 (paper 0.19), DRO-M 0.01–0.07 (paper 0.03); ward SP 0.21 (paper 0.16), DRO-M 0.03–0.09
+  (paper 0.08). Same order and direction.
+* Idle after the last surgery (used blocks): SP 3.9 h (paper 3.4 h) — close; DRO-M 3.3–3.4 h (paper 4.7 h) and DRO-M mean overtime 40–105 min
+  (paper: "approximately zero overtime"). Our DRO-M plans pack 3–6 surgeries into early-week blocks. Diagnostic `benchmarks/spread_plans.py`:
+  re-spreading the same surgeries evenly makes the exact DRO-M value **worse** (55: 358 032 → 365 706; 59: 357 612 → 365 934; DRO-W too), so the
+  packing is optimal-ish behaviour on *our* instance (bed pressure), not a solver artefact → our instance has more bed pressure than the paper's.
+* Table 5 (RelTC 0.64 SP vs DRO-M) cannot be a fraction of total cost: ~97 % of TC is idle time (SP: 309k of 318k), so all plans are within a
+  few % of each other. Either RelTC is in %, or the paper's TC excludes idle. Without idle our RelTC is 0.98–1.24 (same order as 0.64); with
+  idle, SP is 1.7–4.9 % cheaper than DRO-M at Δ = 0 (the paper reports DRO cheaper).
+
+**Methodology notes on our side**
+* Relative gaps are inflated by the near-constant idle term (all-empty idle = c^g · 50 · 480 = 416k): SP's "0.44 %" is ~1.4k, a large share of the
+  ~8k controllable cost; the DRO-M 8.2 % gap (29k) exceeds it several times. The weak side is the DRO lower bound.
+* Iteration-count gap (paper DRO-M: 10 iterations) remains unexplained after ruling out master tolerance, solver and multiplier bounds; given the
+  bed-pressure evidence above, an instance-convention difference (supports/means) is the most likely cause.
