@@ -1,0 +1,27 @@
+{
+ "SP v1": {
+  "value": 327695.7094968793,
+  "scheduled": 65,
+  "seconds": 106.12949800491333
+ },
+ "DRO-M v1": {
+  "value": 330475.6482918513,
+  "scheduled": 62,
+  "seconds": 104.57653284072876
+ },
+ "DRO-W v1": {
+  "value": 354173.8170953103,
+  "scheduled": 70,
+  "seconds": 81.47732448577881
+ },
+ "DRO-M v2 incumbent": {
+  "value": 340451.30523156025,
+  "scheduled": 55,
+  "seconds": 38.779422760009766
+ },
+ "DRO-W v2 incumbent": {
+  "value": 338444.24616568524,
+  "scheduled": 64,
+  "seconds": 124.80683755874634
+ }
+}
