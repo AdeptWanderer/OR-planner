@@ -179,9 +179,11 @@ ward LOS l^w. Models: **SP** (SAA), **DRO-M** (mean-support ambiguity), **DRO-W*
   exceed it elsewhere.
 * **A sup of convex functions is convex**: for fixed P, E_P[Q^down(y, l)] is convex in the patient-day incidence y. So any feasible worst-case
   distribution gives a globally valid Benders cut, and the cut is tight where P is worst case.
-* **Match the bounded model, not the textbook one.** The first cuts used distributions with exact means. They were valid but far from tight,
-  because our master, C&CG and Kelley all bound the multipliers (Prop. 5), which prices mean deviations instead of forbidding them. The primal
-  must use the same prices (c_icu + c_ward up / c_ward down for ICU; c_ward up / 0 down for ward). Symptom: "primal" well below the Kelley UB
-  and Benders stalling at 1 %. After the fix, Case-10 closed to the C&CG optimum in about 2 min (C&CG: 812 s).
+* **Take the primal of the LP you actually solved.** The first cuts used distributions with exact means over the *finite* Kelley pool.
+  They were valid but far from tight: 20–30 % below the plan value, and Benders stalled at 1 %. Kelley's LP has bounded multipliers (Prop. 5),
+  so its exact primal prices mean deviations (c_icu + c_ward up / c_ward down for ICU; c_ward up / 0 down for ward). That primal equals the
+  Kelley value on the same pool, which makes the cuts tight. After the fix, Case-10 closed to the C&CG optimum in about 2 min (C&CG: 812 s).
+  The bounds do **not** change the model: widening the box ×10 leaves the worst case unchanged to the cent (4 Case-10 plans). The bounds are
+  the per-day sensitivities of Q^down, so on the full support the priced and exact-mean worst cases coincide. Only a finite pool separates them.
 * **Unscheduled patients need a marginal too**, or the cut is invalid for plans that schedule them. A two-point marginal with the exact mean,
   comonotone across patients, keeps the distribution finite and exact.

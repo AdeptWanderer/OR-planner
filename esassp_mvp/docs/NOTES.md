@@ -192,8 +192,12 @@ constrains only per-surgery means and supports. Hence:
   case. pen_i prices P's mean deviations exactly as the multiplier bounds of Prop. 5 do: ICU +(c_icu + c_ward) / −c_ward per day; ward
   +c_ward / 0. Linearising f_P at the plan that generated P gives a globally valid cut, tight there.
 * **Unscheduled patients.** They get an exact-mean two-point marginal, coupled comonotonically.
-* **First attempt and its fix.** The first version required exact means. Its cuts were 20–30 % below the plan value and Benders stalled at 1 %
-  on Case-10. With priced deviations, the primal equals the Kelley value and Case-10 closes to the C&CG optimum.
+* **First attempt and its fix.** The first version required exact means *over the finite Kelley pool*. Its cuts were 20–30 % below the plan
+  value and Benders stalled at 1 % on Case-10. With priced deviations (the exact primal of Kelley's bounded LP), the primal equals the Kelley
+  value and Case-10 closes to the C&CG optimum.
+* **The Prop. 5 bounds do not change the DRO-M value.** Widening the multiplier box ×10 (ζ also allowed negative) leaves the downstream worst
+  case of 4 random Case-10 plans unchanged to the cent. The bounds equal the per-day sensitivities of Q^down, so pricing a mean deviation is
+  never cheaper than restoring the mean on the full support.
 
 **Bug found on the way.** `down_sub` returned the MIP incumbent. If its 30 s limit stopped the MIP early, the Kelley "UB" could be too
 low. It now returns the dual bound, which over-estimates the max and so keeps every UB valid. The 53-surgery plan was re-verified on the new
