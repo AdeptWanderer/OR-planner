@@ -262,6 +262,7 @@ def solve_exact_dro_m(inst: Instance, params: Params = Params(), time_limit: flo
         log(f"[X] resumed: LB {st['lb']:.2f} UB {st['ub']:.2f} cuts {len(st['cuts'])} dists {len(st['dists'])} "
             f"pool {len(st['pool'])} after {st['elapsed']:.0f}s")
     el0 = st["elapsed"]
+    st.setdefault("emb", [])
     if init_pool and not st["pool"]:                       # LOS scenarios found by earlier runs: valid for any plan
         seen_k = set()
         for lc, lw in init_pool:
