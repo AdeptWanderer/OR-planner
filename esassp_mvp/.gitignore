@@ -1,3 +1,8 @@
 __pycache__/
 .pytest_cache/
 benchmarks/logs/
+
+# live paper-scale run files (force-added at milestones)
+benchmarks/paper_scale/*_v2.log
+benchmarks/paper_scale/*.ck.pkl
+benchmarks/paper_scale/run_*.out
