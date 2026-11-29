@@ -12,9 +12,9 @@ from .model import Instance, mean_allocation
 from .result import Params, Result
 
 
-def solve_sp(inst: Instance, params: Params = Params(), scenarios: Scenarios | None = None,
-             downstream: bool = True, scheduling: bool = True) -> Result:
-    t0 = time.time()
+def build_sp(inst: Instance, params: Params = Params(), scenarios: Scenarios | None = None,
+             downstream: bool = True, scheduling: bool = True):
+    """The SAA extensive-form MILP (model, first-stage variables, N)."""
     rng = np.random.default_rng(params.seed)
     sc = scenarios or sample_scenarios(inst, params.n_scenarios, rng)
     N = sc.n
@@ -24,7 +24,18 @@ def solve_sp(inst: Instance, params: Params = Params(), scenarios: Scenarios | N
         add_bc_recourse(fs, sc.d[r], prob_obj=1.0 / N, c_w=None if scheduling else 0.0)
         if downstream:
             add_down_recourse(fs, sc.lc[r], sc.lw[r], prob_obj=1.0 / N)
-    res = m.solve(time_limit=params.time_limit, gap=params.gap, threads=params.threads, log=params.solver_log)
+    return m, fs, N
+
+
+def solve_sp(inst: Instance, params: Params = Params(), scenarios: Scenarios | None = None,
+             downstream: bool = True, scheduling: bool = True) -> Result:
+    t0 = time.time()
+    m, fs, N = build_sp(inst, params, scenarios, downstream, scheduling)
+    if params.backend == "neos":
+        from .neos import solve_model
+        res = solve_model(m, params.time_limit, params.gap, threads=params.threads, log=params.log)
+    else:
+        res = m.solve(time_limit=params.time_limit, gap=params.gap, threads=params.threads, log=params.solver_log)
     if not res.ok:
         raise RuntimeError(f"SP infeasible / no solution: {res.status}")
     sol = fs.extract(res.x)

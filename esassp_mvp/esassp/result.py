@@ -32,6 +32,7 @@ class Params:
     polish_time: float = 300.0            # DRO: time cap of one polishing call (s)
     w_cuts: str = "own"                   # DRO-W: cuts of a new scenario for the sample that produced it ("own") or all ("all")
     checkpoint: str | None = None         # DRO: pickle path; saved every iteration, resumed from if it exists
+    backend: str = "highs"              # "highs" | "neos" (CPLEX on the NEOS Server; needs NEOS_EMAIL)
     solver_log: bool = False              # stream HiGHS' own log (SP extensive form) to stdout
     log: Any = None                       # callable(str)
 

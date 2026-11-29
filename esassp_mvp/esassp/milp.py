@@ -93,6 +93,35 @@ class Model:
         v = max(v, float(np.max(lo - act, initial=0.0)), float(np.max(act - hi, initial=0.0)))
         return v
 
+    # ------------------------------------------------------------ export
+    def to_highs_lp(self, bounds: Optional[Dict[int, Tuple[float, float]]] = None):
+        lp = highspy.HighsLp()
+        lp.num_col_, lp.num_row_ = self.n_vars, self.n_rows
+        lp.col_cost_ = np.asarray(self.cost, float)
+        cl, cu = np.asarray(self.lb, float), np.asarray(self.ub, float)
+        if bounds:
+            cl, cu = cl.copy(), cu.copy()
+            for j, (a, b) in bounds.items():
+                cl[j], cu[j] = a, b
+        lp.col_lower_ = cl; lp.col_upper_ = cu
+        lp.row_lower_ = np.asarray(self._r_lo, float); lp.row_upper_ = np.asarray(self._r_hi, float)
+        lp.a_matrix_.format_ = highspy.MatrixFormat.kRowwise
+        lp.a_matrix_.start_ = np.asarray(self._r_start, np.int32)
+        lp.a_matrix_.index_ = np.asarray(self._r_idx, np.int32)
+        lp.a_matrix_.value_ = np.asarray(self._r_val, float)
+        if any(self.integer):
+            lp.integrality_ = [highspy.HighsVarType.kInteger if z else highspy.HighsVarType.kContinuous for z in self.integer]
+        return lp
+
+    def write_mps(self, path: str) -> None:
+        """Free-format MPS with columns named c0..c{n-1} and rows r0..r{m-1} (for external solvers, e.g. CPLEX on NEOS)."""
+        h = highspy.Highs(); h.setOptionValue("output_flag", False)
+        lp = self.to_highs_lp()
+        lp.col_names_ = [f"c{j}" for j in range(self.n_vars)]
+        lp.row_names_ = [f"r{i}" for i in range(self.n_rows)]
+        h.passModel(lp)
+        h.writeModel(str(path))
+
     # ------------------------------------------------------------ solving
     def solve(self, time_limit: float = 60.0, gap: float = 1e-4, threads: int = 1, log: bool = False, abs_gap: float = 1e-6,
               start: Optional[Sequence[float]] = None, bounds: Optional[Dict[int, Tuple[float, float]]] = None,
