@@ -47,6 +47,15 @@ if ver == "v3":
         f_ = out / f"{pre}_{m_}_v2.ck.pkl"
         if f_.exists():
             seeds.append(pickle.load(open(f_, "rb"))["best"])
+    # if exact plan values are known (benchmarks/plan_values.py), seed only the best plan: DRO-M values take ~15 min each
+    pvf = out / f"plan_values_{model[-1]}.json"
+    if pvf.exists() and seeds:
+        pv = json.load(open(pvf))
+        names = [f"{m_} v1" for m_ in ("SP", "DRO-M", "DRO-W") if (out / f"{pre}_{m_}.json").exists()] + \
+                [f"{m_} v2 incumbent" for m_ in ("DRO-M", "DRO-W") if (out / f"{pre}_{m_}_v2.ck.pkl").exists()]
+        known = [(pv[nm]["value"], k) for k, nm in enumerate(names) if nm in pv]
+        if known:
+            seeds = [seeds[min(known)[1]]]
     lbf = out / "init_lb.json"
     init_lb = json.load(open(lbf)).get(f"{pre}_{model}") if lbf.exists() else None
     acc = dict(polish=True, polish_mode="exact", warm_start=False, w_cuts="own", checkpoint=str(out / f"{tag}.ck.pkl"),

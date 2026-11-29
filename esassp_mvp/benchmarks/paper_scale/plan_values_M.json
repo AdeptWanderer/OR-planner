@@ -1,0 +1,22 @@
+{
+ "SP v1": {
+  "value": 366429.26719037665,
+  "scheduled": 65,
+  "seconds": 993.2096195220947
+ },
+ "DRO-M v1": {
+  "value": 361444.907090462,
+  "scheduled": 62,
+  "seconds": 908.6078944206238
+ },
+ "DRO-W v1": {
+  "value": 424491.0061888618,
+  "scheduled": 70,
+  "seconds": 1259.3240888118744
+ },
+ "DRO-M v2 incumbent": {
+  "value": 358032.2791161979,
+  "scheduled": 55,
+  "seconds": 234.18337416648865
+ }
+}
