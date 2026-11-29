@@ -60,7 +60,9 @@ def screen(C, phi_t, zeta_t):
     return base_value(sol) + float(inst.mu_c @ phi + inst.mu_w @ zeta) + V
 
 t0 = time.time()
-start = solution_of(inst, json.load(open(D / "R70_10-7_c1_s1_DRO-M_v3.json"))["run"])
+_ls = D / "R70_10-7_c1_s1_DRO-M_localsearch.json"
+_j = json.load(open(_ls)) if _ls.exists() else json.load(open(D / "R70_10-7_c1_s1_DRO-M_v3.json"))["run"]
+start = solution_of(inst, _j)
 C = counts_of(y_of(inst, start, nd))
 best, ce = full_eval(C, 400)
 log(f"start: {sum(C.values())} surg  value {best:.2f}")

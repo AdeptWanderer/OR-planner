@@ -12,3 +12,4 @@ benchmarks/paper_budget.jsonl
 esassp_mvp/benchmarks/paper_scale/*_exact.log
 esassp_mvp/benchmarks/paper_scale/*_localsearch.log
 esassp_mvp/benchmarks/paper_scale/*_localsearch.json
+esassp_mvp/benchmarks/paper_scale/*_localsearch_oldcode.json
