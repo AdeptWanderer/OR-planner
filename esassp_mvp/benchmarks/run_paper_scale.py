@@ -61,7 +61,9 @@ if ver in ("v3", "v3-neos"):
     acc = dict(polish=True, polish_mode="exact", warm_start=False, w_cuts="own", checkpoint=str(out / f"{tag}.ck.pkl"),
                seed_plans=seeds, init_lb=init_lb, polish_window=0.15)
     if ver == "v3-neos":
-        acc.update(backend="neos", max_master_mb=15.0, prune_drop=True)     # CPLEX masters on NEOS; prune to stay under the 16 MB upload
+        acc.update(backend="neos", max_master_mb=15.0, prune_drop=True)
+    else:
+        acc.update(max_master_mb=40.0, prune_drop=True)       # HiGHS: a 168k-row master found no incumbent in 600 s     # CPLEX masters on NEOS; prune to stay under the 16 MB upload
 if ver in ("paper", "paper-neos"):
     # paper-faithful Algorithm 1: UB from the master's own multipliers (step 4.4), all-sample DRO-W cuts, each master
     # solved (near) to optimality (paper: epsilon "could be set to zero"; CPLEX default MIP gap 1e-4), checkpointed
