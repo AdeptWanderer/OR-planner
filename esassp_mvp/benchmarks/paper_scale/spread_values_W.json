@@ -1,0 +1,14 @@
+{
+ "DRO-M55 spread (mean starts)": {
+  "value": 344380.9968028416,
+  "scheduled": 55,
+  "seconds": 45.81980037689209,
+  "max_per_block": 2
+ },
+ "DRO-M59 spread (mean starts)": {
+  "value": 338711.05857818946,
+  "scheduled": 59,
+  "seconds": 33.71746754646301,
+  "max_per_block": 2
+ }
+}
