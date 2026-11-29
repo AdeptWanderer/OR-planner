@@ -334,3 +334,31 @@ def test_polish_window_keeps_optimum():
     a = solve_dro(inst, "W", dataclasses.replace(FASTP))
     b = solve_dro(inst, "W", dataclasses.replace(FASTP, polish_window=0.0))
     assert b.objective == pytest.approx(a.objective, rel=1e-5)
+
+
+@pytest.mark.parametrize("kind", ["M", "W"])
+def test_pruning_keeps_optimum_and_valid_bounds(kind):
+    """Forcing a prune before every master solve (tiny size limit) must not change the optimum or break the bounds."""
+    inst = tiny(3, 8)
+    ref = solve_dro(inst, kind, dataclasses.replace(FASTP)).objective
+    r = solve_dro(inst, kind, dataclasses.replace(FASTP, max_master_mb=1e-6, max_iter=200))
+    assert r.objective == pytest.approx(ref, rel=1e-5)
+    assert all(h["lb"] <= ref + 1e-5 * abs(ref) for h in r.history)
+
+
+def test_prune_keeps_only_tight_cuts_and_nominal():
+    import time
+    from esassp.dro import _prune
+    from esassp.evaluate import nominal_scenario
+    inst = tiny(2, 8)
+    p = dataclasses.replace(FASTP, polish=False)
+    emp = sample_scenarios(inst, p.n_scenarios, np.random.default_rng(p.seed))
+    M = DROMaster(inst, p, "W", empirical=emp)
+    nom = nominal_scenario(inst); M.add_bc_scenario(nom.d[0]); M.add_down_scenario(nom.lc[0], nom.lw[0])
+    for k in range(4):
+        M.add_bc_scenario(inst.lo_d + (inst.hi_d - inst.lo_d) * (k + 1) / 5.0)
+    res, sol = M.solve(30)
+    M2 = _prune(M, res.x, sol, emp, None)
+    assert 1 <= len(M2.sc_d) <= len(M.sc_d) and np.allclose(M2.sc_d[0], M.sc_d[0])
+    r2, _ = M2.solve(30)
+    assert r2.bound <= res.obj + 1e-6 * abs(res.obj)       # a relaxation of the unpruned master

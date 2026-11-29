@@ -30,7 +30,7 @@ inst = paper_instance(kind, I, beds=beds, cost=cost, seed=seed)
 acc = {} if ver == "v1" else dict(polish=True, polish_mode="lp", warm_start=True, w_cuts="own", checkpoint=str(out / f"{tag}.ck.pkl"))
 if ver == "v1":
     acc = dict(polish=False, w_cuts="all")
-if ver == "v3":
+if ver in ("v3", "v3-neos"):
     # exact plan values outside the master (master grows only by its own separation, as in the paper's Algorithm 1),
     # no MIP start; UB seeded with the exact values of plans already known (SP, v1, v2 incumbents); LB carried over from
     # paper_scale/init_lb.json (lower bounds of earlier start-free runs on the same instance -- relaxations, so valid)
@@ -60,11 +60,15 @@ if ver == "v3":
     init_lb = json.load(open(lbf)).get(f"{pre}_{model}") if lbf.exists() else None
     acc = dict(polish=True, polish_mode="exact", warm_start=False, w_cuts="own", checkpoint=str(out / f"{tag}.ck.pkl"),
                seed_plans=seeds, init_lb=init_lb, polish_window=0.15)
-if ver == "paper":
+    if ver == "v3-neos":
+        acc.update(backend="neos", max_master_mb=15.0)     # CPLEX masters on NEOS; prune to stay under the 16 MB upload
+if ver in ("paper", "paper-neos"):
     # paper-faithful Algorithm 1: UB from the master's own multipliers (step 4.4), all-sample DRO-W cuts, each master
     # solved (near) to optimality (paper: epsilon "could be set to zero"; CPLEX default MIP gap 1e-4), checkpointed
     acc = dict(polish=False, w_cuts="all", checkpoint=str(out / f"{tag}.ck.pkl"))
-p = Params(n_scenarios=50, time_limit=secs, master_time=(min(3000.0, secs) if ver == "paper" else min(600.0, secs / 2)), gap=1e-3, master_gap=(1e-4 if ver == "paper" else 0.01), threads=1, seed=seed, eps_d=50.0, eps_l=5.0, log=log, solver_log=True, max_new_scenarios=cap, polish_time=(900.0 if ver == "v3" else (600.0 if model == "DRO-M" else 300.0)), **acc)
+    if ver == "paper-neos":
+        acc["backend"] = "neos"                           # each master solved by CPLEX on NEOS
+p = Params(n_scenarios=50, time_limit=secs, master_time=(min(3000.0, secs) if ver in ("paper", "paper-neos") else min(1800.0, secs / 2) if ver == "v3-neos" else min(600.0, secs / 2)), gap=1e-3, master_gap=(1e-4 if ver in ("paper", "paper-neos") else 0.01), threads=1, seed=seed, eps_d=50.0, eps_l=5.0, log=log, solver_log=True, max_new_scenarios=cap, polish_time=(900.0 if ver in ("v3", "v3-neos") else (600.0 if model == "DRO-M" else 300.0)), **acc)
 log(f"start {tag}: I={inst.I} B={inst.B} time_limit={secs}")
 t = time.time()
 res = solve(inst, model, p, downstream=down, scheduling=sched)

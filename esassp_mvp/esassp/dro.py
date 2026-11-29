@@ -247,7 +247,11 @@ class DROMaster:
         if gap is None:
             gap = self.p.master_gap if self.p.master_gap is not None else min(self.p.gap / 4, 1e-3)
         # MIP start only as a complete, verified-feasible vector (a partial hint was accepted by HiGHS as an invalid incumbent)
-        res = self.m.solve(time_limit=time_limit, gap=gap, threads=self.p.threads, start=start, bounds=bounds)
+        if self.p.backend == "neos" and not bounds:
+            from .neos import solve_model                  # CPLEX on the NEOS Server (the paper's solver)
+            res = solve_model(self.m, time_limit, gap, threads=self.p.neos_threads, log=self.p.log)
+        else:
+            res = self.m.solve(time_limit=time_limit, gap=gap, threads=self.p.threads, start=start, bounds=bounds)
         if not res.ok:
             raise RuntimeError(f"master failed: {res.status}")
         sol = self.fs.extract(res.x)
@@ -502,6 +506,64 @@ def plan_value(M: DROMaster, sol: Solution, deadline: float) -> float:
     return float(val)
 
 
+def _prune(M: DROMaster, x: np.ndarray, sol: Solution, empirical, fixed) -> DROMaster:
+    """Rebuild the master with only the (scenario, sample) cuts that are (nearly) tight at the master point x.
+    Any subset of scenarios gives a relaxation, so LB stays valid; separation re-adds whatever is needed.
+    Used to keep the master under NEOS' 16 MB upload limit."""
+    from .subproblems import _block_cost_rows
+    inst = M.inst
+    tol = lambda v: 1e-6 * max(1.0, abs(v)) + 1e-6
+    N = 1 if M.kind == "M" else M.emp.n
+    keep_bc = {0: set(range(N)) if M.kind == "W" else None}
+    keep_dn = {0: set(range(N)) if M.kind == "W" else None} if M.sc_l else {}
+    D = np.array(M.sc_d)
+    if M.kind == "W":
+        nu = float(x[M.nu])
+        for b in range(inst.B):
+            order = sol.order(b)
+            if not order:
+                continue
+            q = _block_cost_rows(inst, sol, b, order, D[:, order], c_w=M.cw)
+            for r in range(len(D)):
+                for n in M.bc_cuts[r]:
+                    v = q[r] - nu * float(np.abs(D[r, order] - M.emp.d[n, order]).sum())
+                    if v >= x[M.dbc_n[n][b]] - tol(v):
+                        keep_bc.setdefault(r, set()).add(n)
+        if M.downstream:
+            phi = float(x[M.phiw]); sch = sol.block >= 0
+            for r, (lc, lw) in enumerate(M.sc_l):
+                q = float(down_cost(inst, sol, lc[None, :], lw[None, :])[0][0])
+                for n in M.down_cuts[r]:
+                    dev = float(np.abs(lc[sch] - M.emp.lc[n][sch]).sum() + np.abs(lw[sch] - M.emp.lw[n][sch]).sum())
+                    v = q - phi * dev
+                    if v >= x[M.ddown_n[n]] - tol(v):
+                        keep_dn.setdefault(r, set()).add(n)
+    else:
+        rho = np.array([x[j] for j in M.rho])
+        for b in range(inst.B):
+            order = sol.order(b)
+            if not order:
+                continue
+            q = _block_cost_rows(inst, sol, b, order, D[:, order], c_w=M.cw)
+            dl = x[M.dbc[b]] if M.p.multicut else None
+            for r in range(len(D)):
+                v = q[r] - float(rho[order] @ D[r, order])
+                if dl is None or v >= dl - tol(v):
+                    keep_bc[r] = None
+        if M.downstream:
+            phi = np.array([x[j] for j in M.phi]); zeta = np.array([x[j] for j in M.zeta]); sch = sol.block >= 0
+            for r, (lc, lw) in enumerate(M.sc_l):
+                v = float(down_cost(inst, sol, lc[None, :], lw[None, :])[0][0]) - float(phi[sch] @ lc[sch] + zeta[sch] @ lw[sch])
+                if v >= x[M.ddown] - tol(v):
+                    keep_dn[r] = None
+    M2 = DROMaster(inst, M.p, M.kind, M.downstream, M.scheduling, fixed, empirical)
+    for r in sorted(keep_bc):
+        M2.add_bc_scenario(M.sc_d[r], sorted(keep_bc[r]) if keep_bc[r] is not None else None)
+    for r in sorted(keep_dn):
+        M2.add_down_scenario(M.sc_l[r][0], M.sc_l[r][1], sorted(keep_dn[r]) if keep_dn[r] is not None else None)
+    return M2
+
+
 def _save_ck(path: str, M: DROMaster, state: dict):
     import pickle, os
     bc = [(d, sorted(M.bc_cuts[r]) if M.kind == "W" else None) for r, d in enumerate(M.sc_d)]
@@ -573,6 +635,7 @@ def solve_dro(inst: Instance, kind: str = "M", params: Params = Params(), downst
     if params.init_lb is not None:
         LB = max(LB, params.init_lb)
     it = len(hist)
+    last = None
     while it < params.max_iter:
         it += 1
         remaining = params.time_limit - (time.time() - t0)
@@ -581,6 +644,17 @@ def solve_dro(inst: Instance, kind: str = "M", params: Params = Params(), downst
         mg = params.master_gap if params.master_gap is not None else min(params.gap / 4, 1e-3)
         if params.master_gap is not None and np.isfinite(gap_of()):
             mg = min(mg, max(gap_of() / 4, params.gap / 2))
+        if params.max_master_mb and last is not None:          # keep the master uploadable (NEOS: 16 MB)
+            import tempfile, os as _os
+            with tempfile.NamedTemporaryFile(suffix=".mps", delete=False) as tf:
+                fn = tf.name
+            M.m.write_mps_compact(fn); mb = _os.path.getsize(fn) / 1e6; _os.remove(fn)
+            if mb > params.max_master_mb:
+                before = (len(M.sc_d), len(M.sc_l), M.m.n_rows)
+                M = _prune(M, last[0], last[1], empirical, fixed)
+                warm = None
+                log(f"[{kind}] master {mb:.1f} MB > {params.max_master_mb} MB: pruned |O| {before[0]}/{before[1]} -> "
+                    f"{len(M.sc_d)}/{len(M.sc_l)}, rows {before[2]} -> {M.m.n_rows}")
         tm = time.time()
         try:
             res, sol = M.solve(min(params.master_time, remaining), gap=mg, start=warm)
@@ -596,6 +670,7 @@ def solve_dro(inst: Instance, kind: str = "M", params: Params = Params(), downst
         t_master = time.time() - tm
         t_master_total += t_master
         LB = max(LB, res.bound)
+        last = (res.x, sol)
         ts = time.time()
         ub_true, new_d, new_l = _separate(M, res.x, sol, res.obj)
         t_sub_total += time.time() - ts

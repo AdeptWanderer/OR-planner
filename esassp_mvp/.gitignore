@@ -11,3 +11,5 @@ benchmarks/paper_scale/plan_values_*.json
 benchmarks/paper_scale/*_v3.log
 benchmarks/paper_scale/*_neos.log
 benchmarks/paper_scale/model.mps
+benchmarks/paper_scale/*_paper-neos.log
+benchmarks/paper_scale/*_v3-neos.log

@@ -34,6 +34,8 @@ class Params:
     w_cuts: str = "own"                   # DRO-W: cuts of a new scenario for the sample that produced it ("own") or all ("all")
     checkpoint: str | None = None         # DRO: pickle path; saved every iteration, resumed from if it exists
     backend: str = "highs"              # "highs" | "neos" (CPLEX on the NEOS Server; needs NEOS_EMAIL)
+    neos_threads: int = 16
+    max_master_mb: float | None = None   # DRO: prune non-binding scenario cuts when the master's MPS exceeds this                # threads requested from CPLEX on NEOS
     solver_log: bool = False              # stream HiGHS' own log (SP extensive form) to stdout
     log: Any = None                       # callable(str)
 
