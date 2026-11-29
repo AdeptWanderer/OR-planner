@@ -1,0 +1,340 @@
+<title>The Model Hospital</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: an architect's floor plan of a hypothetical surgical hospital, drawn in ink on drafting film; the plan is the hero,
+   controls sit on a title-block strip above it, explanations and the week chart follow below. */
+:root {
+  --paper: #eef2f4;        /* drafting film */
+  --sheet: #f8fafb;        /* room fill */
+  --ink: #1d2a33;          /* line work and text */
+  --ink-2: #5b6b76;        /* secondary lettering */
+  --rule: #b9c6ce;         /* hairlines, grid */
+  --accent: #0f7d74;       /* occupied: surgical teal */
+  --accent-soft: #cfe7e3;
+  --warn: #b5532a;         /* over capacity */
+  --warn-soft: #f4dccf;
+  --closed: #dde3e7;
+  --f-sign: "Barlow Condensed", "Arial Narrow", "Helvetica Neue", sans-serif;
+  --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --paper: #0f1a21; --sheet: #15232c; --ink: #dfe8ec; --ink-2: #93a6b1; --rule: #2d4250;
+  --accent: #3cc2b4; --accent-soft: #163f3c; --warn: #f08a5d; --warn-soft: #4a2a1d; --closed: #1c2a33; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --paper: #0f1a21; --sheet: #15232c; --ink: #dfe8ec; --ink-2: #93a6b1; --rule: #2d4250;
+  --accent: #3cc2b4; --accent-soft: #163f3c; --warn: #f08a5d; --warn-soft: #4a2a1d; --closed: #1c2a33; color-scheme: dark }
+
+body { background: var(--paper); color: var(--ink); font-family: var(--f-body); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1120px; margin: 0 auto; padding-block: 28px 56px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 28px; }
+h1, h2 { font-family: var(--f-sign); font-weight: 700; letter-spacing: .01em; text-wrap: balance; margin: 0; line-height: 1.05; }
+h1 { font-size: clamp(2.1rem, 5vw, 3.2rem); text-transform: uppercase; }
+h2 { font-size: 1.45rem; text-transform: uppercase; }
+p { margin: 0; max-width: 68ch; }
+.lede { color: var(--ink-2); font-size: 1.02rem; }
+.eyebrow { font-family: var(--f-mono); font-size: .74rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
+header { display: grid; gap: 10px; }
+
+/* title block */
+.titleblock { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); border: 1.5px solid var(--ink); background: var(--sheet); }
+.titleblock > div { padding: 10px 14px; border-right: 1px solid var(--rule); display: grid; gap: 6px; min-width: 0; }
+.titleblock > div:last-child { border-right: 0; }
+.tb-label { font-family: var(--f-mono); font-size: .68rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
+.seg { display: flex; flex-wrap: wrap; gap: 4px; }
+.seg button { font: 600 .95rem var(--f-sign); letter-spacing: .04em; text-transform: uppercase; color: var(--ink); background: transparent;
+  border: 1px solid var(--rule); padding: 4px 10px; cursor: pointer; min-width: 2.6rem; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--sheet); border-color: var(--ink); }
+.seg button:focus-visible, .play:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.play { font: 600 .95rem var(--f-sign); text-transform: uppercase; letter-spacing: .05em; background: var(--accent); color: var(--sheet);
+  border: 0; padding: 6px 14px; cursor: pointer; justify-self: start; }
+.stat { font-family: var(--f-mono); font-size: .86rem; font-variant-numeric: tabular-nums; }
+
+/* plan */
+.plan { border: 1.5px solid var(--ink); background: var(--paper); overflow-x: auto; }
+.plan svg { display: block; width: 100%; min-width: 640px; height: auto; }
+svg text { fill: var(--ink); }
+.room { fill: var(--sheet); stroke: var(--ink); stroke-width: 2; }
+.room.closed { fill: var(--closed); }
+.wall { fill: none; stroke: var(--ink); stroke-width: 3; }
+.hair { stroke: var(--rule); stroke-width: 1; fill: none; }
+.lbl { font-family: var(--f-sign); font-weight: 700; font-size: 17px; letter-spacing: .03em; }
+.lbl-s { font-family: var(--f-mono); font-size: 10.5px; fill: var(--ink-2); }
+.zone { font-family: var(--f-sign); font-weight: 600; font-size: 13px; letter-spacing: .18em; fill: var(--ink-2); }
+.slot { fill: none; stroke: var(--ink-2); stroke-width: 1.2; }
+.slot.on { fill: var(--accent); stroke: var(--accent); }
+.bed { fill: var(--sheet); stroke: var(--ink-2); stroke-width: 1.3; }
+.bed.closedbed { fill: var(--closed); stroke: var(--rule); stroke-dasharray: 3 2; }
+.bedfill { fill: var(--accent); }
+.bedfill.over { fill: var(--warn); }
+.flow { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-dasharray: 7 5; }
+.flow-head { fill: var(--accent); }
+.cost { font-family: var(--f-mono); font-size: 10.5px; fill: var(--warn); }
+.badge-bg { fill: var(--warn-soft); stroke: var(--warn); stroke-width: 1; }
+.badge-ok { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1; }
+.q-dot { fill: var(--ink-2); }
+@media (prefers-reduced-motion: no-preference) { .flow { animation: dash 1.6s linear infinite; } }
+@keyframes dash { to { stroke-dashoffset: -24; } }
+
+/* notes */
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 28px; }
+.cols > section { display: grid; gap: 10px; align-content: start; min-width: 0; }
+dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; }
+dt { font-family: var(--f-mono); font-size: .84rem; color: var(--warn); font-variant-numeric: tabular-nums; white-space: nowrap; }
+dd { margin: 0; }
+ol { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; }
+.chartbox { border-top: 1.5px solid var(--ink); padding-top: 14px; display: grid; gap: 10px; }
+.chartbox svg { width: 100%; height: auto; display: block; }
+.axis { font-family: var(--f-mono); font-size: 11px; fill: var(--ink-2); }
+.cap { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-dasharray: 5 3; }
+.bar-icu { fill: var(--accent); }
+.bar-ward { fill: var(--ink-2); }
+.legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: .86rem; color: var(--ink-2); }
+.sw { display: inline-block; width: 12px; height: 12px; vertical-align: -1px; margin-right: 6px; }
+.foot { font-size: .86rem; color: var(--ink-2); border-top: 1px solid var(--rule); padding-top: 12px; }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Hypothetical facility · Sheet A-101 · Elective surgery, one week</div>
+    <h1>The Model Hospital</h1>
+    <p class="lede">This is the hospital the paper plans for, drawn as a floor plan. Ten specialty operating rooms run Monday to Friday.
+      Patients who need it go on to an intensive care unit, then a ward, then home. The plan below shows one week, using the surgery
+      plans our two models chose. Pick a day to see which rooms are busy and how full the beds get on an average week.</p>
+  </header>
+
+  <div class="titleblock" role="group" aria-label="Plan controls">
+    <div>
+      <span class="tb-label">Plan</span>
+      <div class="seg" id="planSeg">
+        <button type="button" id="pSP" data-plan="SP" aria-pressed="false">SP · average case</button>
+        <button type="button" id="pDRO" data-plan="DRO-M" aria-pressed="true">DRO-M · worst case</button>
+      </div>
+    </div>
+    <div>
+      <span class="tb-label">Day</span>
+      <div class="seg" id="daySeg"></div>
+    </div>
+    <div>
+      <span class="tb-label">This plan, whole week</span>
+      <span class="stat" id="weekStat"></span>
+      <button type="button" class="play" id="play">Play the week</button>
+    </div>
+  </div>
+
+  <div class="plan" aria-label="Floor plan of the model hospital">
+    <svg id="plan" viewBox="0 0 1100 640" role="img" aria-labelledby="planTitle">
+      <title id="planTitle">Floor plan: admissions, ten operating rooms, ICU, ward and discharge, with the chosen day's load</title>
+    </svg>
+  </div>
+
+  <div class="cols">
+    <section>
+      <h2>What the planner decides</h2>
+      <ol>
+        <li><strong>Who gets surgery this week.</strong> Each of the 70 waiting patients is booked or postponed to next week.</li>
+        <li><strong>Which day and room.</strong> Each room belongs to one specialty, so this means picking a day.</li>
+        <li><strong>The order in a room, and planned start times.</strong> Patients arrive for their planned time, so a long case before them
+          makes them wait.</li>
+      </ol>
+      <p>Two things stay unknown until the week happens: how long each operation takes, and how many nights each patient spends in the ICU
+        and on the ward. SP plans for the average week. DRO-M plans for the worst week that still matches the known averages and ranges.</p>
+    </section>
+    <section>
+      <h2>Where the costs come from</h2>
+      <dl>
+        <dt>$17.33 / min</dt><dd>an operating room standing empty during its 8-hour block (idle)</dd>
+        <dt>$26 / min</dt><dd>a room running past 8 hours (overtime)</dd>
+        <dt>$17.33 / min</dt><dd>a patient waiting past their planned start</dd>
+        <dt>$1,000 / bed-day</dt><dd>each ICU or ward patient beyond the beds available that day</dd>
+        <dt>$13 vs $19.50</dt><dd>cost of booking a patient this week, against postponing them</dd>
+      </dl>
+      <p>The ICU and ward have 10 staffed beds on weekdays and 7 at weekends (the paper's "(10,7)" setting). Stays that run past Sunday
+        are not charged.</p>
+    </section>
+  </div>
+
+  <div class="chartbox">
+    <h2 id="chartTitle">Beds in use, average week</h2>
+    <div class="legend">
+      <span><span class="sw" style="background:var(--accent)"></span>ICU, mean patients</span>
+      <span><span class="sw" style="background:var(--ink-2)"></span>Ward, mean patients</span>
+      <span><span class="sw" style="border-top:2px dashed var(--ink);height:0;width:16px"></span>Beds available</span>
+    </div>
+    <svg id="chart" viewBox="0 0 720 230" role="img" aria-label="Mean ICU and ward occupancy by day against bed capacity"></svg>
+    <p class="foot">Occupancy is the mean over 2,000 simulated weeks, with durations and stays drawn from the paper's R data (Table G.7).
+      The percentage on each day in the floor plan is the chance that unit runs out of beds. The hospital is hypothetical. The room
+      layout is our drawing; the paper describes only the patient flow, room counts, bed counts and costs.</p>
+  </div>
+</div>
+
+<script>
+const DATA = {"types": ["CARD", "GASTRO", "GYN", "MED", "ORTHO", "URO", "ENT", "NEURO", "VASCULAR", "OPHTH"], "icu_beds": [10.0, 10.0, 10.0, 10.0, 10.0, 7.0, 7.0], "ward_beds": [10.0, 10.0, 10.0, 10.0, 10.0, 7.0, 7.0], "mean_d": [93.27943402094678, 124.50575332046873, 71.07632440508068, 62.770917310375815, 137.1445652055557, 68.24065713620014, 70.48251010197916, 152.30961944878194, 113.99231489931066, 36.12824018345236], "mean_icu": [1.5386, 0.82505, 1.53725, 0.0, 1.08245, 0.5323, 0.0, 1.52625, 3.0135, 0.0], "mean_ward": [1.51665, 0.8334, 1.52715, 0.82365, 1.0897, 0.828, 0.0, 1.54, 3.0045, 0.0], "K": [6, 6, 6, 6, 5, 6, 6, 5, 6, 6], "plans": {"SP": {"counts": [[3, 0, 1, 0, 3], [2, 2, 2, 1, 0], [0, 0, 0, 0, 2], [4, 1, 0, 2, 0], [2, 2, 2, 1, 0], [5, 2, 0, 0, 0], [3, 2, 2, 0, 0], [1, 2, 2, 1, 1], [0, 0, 1, 3, 3], [2, 0, 3, 0, 2]], "scheduled": 65, "icu_mean": [8.39, 8.34, 9.26, 8.94, 12.02, 6.9, 4.56], "ward_mean": [5.45, 8.16, 7.72, 8.71, 8.13, 7.86, 6.12], "pe_icu": [0.102, 0.122, 0.256, 0.17, 0.802, 0.378, 0.046], "pe_ward": [0.007, 0.154, 0.117, 0.224, 0.162, 0.555, 0.249], "overtime_min": 4.1953844134208325, "idle_min": 17845.698480455023, "wait_min": 12.57539999754181}, "DRO-M": {"counts": [[2, 0, 0, 0, 3], [2, 2, 1, 2, 0], [0, 0, 0, 0, 0], [4, 1, 0, 2, 0], [2, 3, 2, 0, 0], [4, 0, 3, 0, 0], [0, 1, 3, 3, 0], [2, 1, 2, 0, 2], [0, 0, 0, 2, 3], [0, 0, 2, 5, 0]], "scheduled": 59, "icu_mean": [7.86, 7.17, 8.37, 5.43, 9.17, 5.29, 3.62], "ward_mean": [5.16, 7.21, 7.19, 8.62, 6.42, 5.58, 4.27], "pe_icu": [0.04, 0.026, 0.136, 0.0, 0.17, 0.074, 0.004], "pe_ward": [0.003, 0.067, 0.07, 0.204, 0.034, 0.154, 0.032], "overtime_min": 39.84585822634872, "idle_min": 18439.384700042992, "wait_min": 1.0913936421275139e-14}}};
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const NS = "http://www.w3.org/2000/svg";
+let plan = "DRO-M", day = 0, timer = null;
+
+function el(tag, attrs, parent, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+
+const daySeg = document.getElementById("daySeg");
+DAYS.forEach((d, i) => {
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = d; b.id = "d" + i; b.setAttribute("aria-pressed", i === day ? "true" : "false");
+  b.addEventListener("click", () => { stop(); day = i; render(); });
+  daySeg.appendChild(b);
+});
+document.querySelectorAll("#planSeg button").forEach(b => b.addEventListener("click", () => { plan = b.dataset.plan; render(); }));
+document.getElementById("play").addEventListener("click", () => {
+  if (timer) { stop(); return; }
+  document.getElementById("play").textContent = "Stop";
+  timer = setInterval(() => { day = (day + 1) % 7; render(); }, 1400);
+});
+function stop() { if (timer) clearInterval(timer); timer = null; document.getElementById("play").textContent = "Play the week"; }
+
+function arrow(svg, pts, label, lx, ly) {
+  el("path", { d: "M" + pts.map(p => p.join(",")).join(" L"), class: "flow" }, svg);
+  const [a, b] = pts.slice(-2);
+  const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+  const h = 9;
+  el("polygon", { class: "flow-head", points: [
+    [b[0], b[1]], [b[0] - h * Math.cos(ang - .45), b[1] - h * Math.sin(ang - .45)], [b[0] - h * Math.cos(ang + .45), b[1] - h * Math.sin(ang + .45)]
+  ].map(p => p.join(",")).join(" ") }, svg);
+  if (label) el("text", { x: lx, y: ly, class: "cost", "text-anchor": lx > 900 ? "start" : "end" }, svg, label);
+}
+
+function beds(svg, x0, y0, title, mean, cap, pe, costLabel) {
+  const W = 340, H = 206;
+  el("rect", { x: x0, y: y0, width: W, height: H, class: "room" }, svg);
+  el("text", { x: x0 + 14, y: y0 + 26, class: "lbl" }, svg, title);
+  el("text", { x: x0 + 14, y: y0 + 42, class: "lbl-s" }, svg, `${cap} beds staffed · mean ${mean.toFixed(1)} in use`);
+  const over = mean > cap;
+  const bx = x0 + W - 92, by = y0 + 12;
+  el("rect", { x: bx, y: by, width: 80, height: 34, rx: 3, class: pe >= 0.2 ? "badge-bg" : "badge-ok" }, svg);
+  el("text", { x: bx + 40, y: by + 15, "text-anchor": "middle", class: "lbl-s" }, svg, "runs out");
+  el("text", { x: bx + 40, y: by + 29, "text-anchor": "middle", class: "lbl", style: "font-size:14px" }, svg, Math.round(pe * 100) + "% of weeks");
+  // 10 beds in two rows of five
+  for (let k = 0; k < 10; k++) {
+    const cx = x0 + 18 + (k % 5) * 64, cy = y0 + 60 + Math.floor(k / 5) * 64;
+    const closed = k >= cap;
+    el("rect", { x: cx, y: cy, width: 50, height: 52, rx: 4, class: "bed" + (closed ? " closedbed" : "") }, svg);
+    el("rect", { x: cx + 12, y: cy + 4, width: 26, height: 9, rx: 3, class: "hair" }, svg);     // pillow
+    const f = Math.max(0, Math.min(1, mean - k));
+    if (f > 0 && !closed) el("rect", { x: cx + 3, y: cy + 52 - 3 - f * 34, width: 44, height: f * 34, rx: 2, class: "bedfill" }, svg);
+    if (closed) el("text", { x: cx + 25, y: cy + 33, "text-anchor": "middle", class: "lbl-s" }, svg, "closed");
+  }
+  if (over) {   // overflow patients on trolleys in the corridor
+    const n = mean - cap;
+    el("text", { x: x0 + 14, y: y0 + H - 9, class: "cost" }, svg, `${n.toFixed(1)} patients over capacity · ${costLabel}`);
+  } else {
+    el("text", { x: x0 + 14, y: y0 + H - 9, class: "lbl-s" }, svg, `${costLabel} for each patient beyond the beds`);
+  }
+}
+
+function renderPlan() {
+  const svg = document.getElementById("plan");
+  while (svg.lastChild && svg.lastChild.tagName !== "title") svg.removeChild(svg.lastChild);
+  const P = DATA.plans[plan], wk = day >= 5;
+  // outer walls and zones
+  el("rect", { x: 10, y: 10, width: 1080, height: 620, class: "wall" }, svg);
+  for (let x = 30; x < 1090; x += 40) el("line", { x1: x, y1: 600, x2: x, y2: 612, class: "hair" }, svg);
+  el("text", { x: 30, y: 40, class: "zone" }, svg, "ADMISSIONS");
+  el("text", { x: 200, y: 40, class: "zone" }, svg, "SURGICAL SUITE · 10 OPERATING ROOMS · 8-HOUR BLOCKS");
+  el("text", { x: 740, y: 40, class: "zone" }, svg, "RECOVERY");
+
+  // admissions + waiting list
+  el("rect", { x: 26, y: 54, width: 150, height: 250, class: "room" }, svg);
+  el("text", { x: 40, y: 80, class: "lbl" }, svg, "Pre-op");
+  const booked = wk ? 0 : P.counts.reduce((s, r) => s + r[day], 0);
+  el("text", { x: 40, y: 98, class: "lbl-s" }, svg, wk ? "no elective surgery" : `${booked} patients today`);
+  for (let k = 0; k < booked; k++) el("circle", { cx: 46 + (k % 6) * 20, cy: 122 + Math.floor(k / 6) * 20, r: 6, class: "q-dot", style: "fill:var(--accent)" }, svg);
+  el("rect", { x: 26, y: 320, width: 150, height: 180, class: "room" }, svg);
+  el("text", { x: 40, y: 346, class: "lbl" }, svg, "Next week");
+  const post = 70 - P.scheduled;
+  el("text", { x: 40, y: 364, class: "lbl-s" }, svg, `${post} postponed`);
+  el("text", { x: 40, y: 378, class: "lbl-s" }, svg, "$19.50 each");
+  for (let k = 0; k < post; k++) el("circle", { cx: 46 + (k % 6) * 20, cy: 398 + Math.floor(k / 6) * 20, r: 6, class: "q-dot" }, svg);
+
+  // operating rooms: 2 rows x 5
+  DATA.types.forEach((t, j) => {
+    const x = 200 + (j % 5) * 104, y = 54 + Math.floor(j / 5) * 168, w = 96, h = 156;
+    el("rect", { x, y, width: w, height: h, class: "room" + (wk ? " closed" : "") }, svg);
+    el("text", { x: x + 8, y: y + 22, class: "lbl", style: "font-size:15px" }, svg, "OR " + (j + 1));
+    el("text", { x: x + 8, y: y + 38, class: "lbl-s" }, svg, t);
+    el("text", { x: x + 8, y: y + 52, class: "lbl-s" }, svg, `~${Math.round(DATA.mean_d[j])} min/case`);
+    const n = wk ? 0 : P.counts[j][day];
+    // table outline
+    el("rect", { x: x + 30, y: y + 58, width: 36, height: 18, rx: 3, class: "hair" }, svg);
+    for (let k = 0; k < DATA.K[j]; k++) {
+      el("rect", { x: x + 10 + (k % 3) * 26, y: y + 82 + Math.floor(k / 3) * 26, width: 20, height: 20, rx: 2, class: "slot" + (k < n ? " on" : "") }, svg);
+    }
+    el("text", { x: x + 8, y: y + h - 10, class: "lbl-s" }, svg, wk ? "closed" : `${n} of ${DATA.K[j]} slots`);
+  });
+  // corridor
+  el("line", { x1: 200, y1: 396, x2: 715, y2: 396, class: "hair" }, svg);
+  el("text", { x: 200, y: 420, class: "lbl-s" }, svg, "Idle $17.33/min · overtime $26/min · patient waiting $17.33/min");
+  el("text", { x: 200, y: 438, class: "lbl-s" }, svg,
+    `This plan, average week: ${Math.round(P.idle_min).toLocaleString()} idle min, ${P.overtime_min.toFixed(0)} overtime min, ${P.wait_min.toFixed(0)} waiting min`);
+
+  // recovery units
+  beds(svg, 740, 54, "Intensive care unit", P.icu_mean[day], DATA.icu_beds[day], P.pe_icu[day], "$1,000 per bed-day");
+  beds(svg, 740, 290, "Surgical ward", P.ward_mean[day], DATA.ward_beds[day], P.pe_ward[day], "$1,000 per bed-day");
+
+  // discharge
+  el("rect", { x: 740, y: 512, width: 340, height: 78, class: "room" }, svg);
+  el("text", { x: 754, y: 540, class: "lbl" }, svg, "Discharge home");
+  el("text", { x: 754, y: 558, class: "lbl-s" }, svg, "ENT, eye and most MED patients go home the same day");
+  el("text", { x: 754, y: 574, class: "lbl-s" }, svg, "without needing an ICU or ward bed");
+
+  // flows
+  arrow(svg, [[176, 180], [198, 180]]);
+  arrow(svg, [[200 + 5 * 104 - 4, 140], [736, 140]]);
+  arrow(svg, [[910, 262], [910, 288]], "ICU 0-3 nights, then ward 0-3 nights", 918, 280);
+  arrow(svg, [[910, 498], [910, 510]]);
+  arrow(svg, [[200 + 5 * 104 - 4, 300], [736, 380]]);
+  arrow(svg, [[200 + 5 * 104 - 4, 360], [726, 360], [726, 560], [736, 560]], "day surgery, straight home", 716, 590);
+  arrow(svg, [[176, 410], [190, 410]]);
+}
+
+function renderChart() {
+  const svg = document.getElementById("chart");
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
+  const P = DATA.plans[plan];
+  const x0 = 44, y0 = 16, w = 660, h = 170, max = 14;
+  const ys = v => y0 + h - (v / max) * h;
+  for (let v = 0; v <= max; v += 2) {
+    el("line", { x1: x0, x2: x0 + w, y1: ys(v), y2: ys(v), class: "hair" }, svg);
+    el("text", { x: x0 - 8, y: ys(v) + 4, "text-anchor": "end", class: "axis" }, svg, v);
+  }
+  const bw = w / 7;
+  let cap = "";
+  DAYS.forEach((d, i) => {
+    const bx = x0 + i * bw;
+    el("rect", { x: bx + bw * .16, y: ys(P.icu_mean[i]), width: bw * .32, height: h - (ys(P.icu_mean[i]) - y0), class: "bar-icu", opacity: i === day ? 1 : .55 }, svg);
+    el("rect", { x: bx + bw * .52, y: ys(P.ward_mean[i]), width: bw * .32, height: h - (ys(P.ward_mean[i]) - y0), class: "bar-ward", opacity: i === day ? 1 : .55 }, svg);
+    el("text", { x: bx + bw / 2, y: y0 + h + 18, "text-anchor": "middle", class: "axis", style: i === day ? "font-weight:600;fill:var(--ink)" : "" }, svg, d);
+    cap += (i ? " L" : "M") + bx + "," + ys(DATA.icu_beds[i]) + " L" + (bx + bw) + "," + ys(DATA.icu_beds[i]);
+  });
+  el("path", { d: cap, class: "cap" }, svg);
+  document.getElementById("chartTitle").textContent = `Beds in use, average week · ${plan === "SP" ? "SP plan" : "DRO-M plan"}`;
+}
+
+function render() {
+  document.querySelectorAll("#planSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.plan === plan ? "true" : "false"));
+  DAYS.forEach((d, i) => document.getElementById("d" + i).setAttribute("aria-pressed", i === day ? "true" : "false"));
+  const P = DATA.plans[plan];
+  const peak = Math.max(...P.pe_icu);
+  document.getElementById("weekStat").textContent =
+    `${P.scheduled} of 70 booked · ${70 - P.scheduled} postponed · worst ICU day runs out in ${Math.round(peak * 100)}% of weeks`;
+  renderPlan(); renderChart();
+}
+render();
+</script>

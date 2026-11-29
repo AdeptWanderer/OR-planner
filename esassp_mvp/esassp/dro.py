@@ -341,7 +341,8 @@ def _sig(sol: Solution) -> tuple:
         tuple(round(v, 6) for _, v in sorted(sol.start.items()))
 
 
-def _down_kelley(M: DROMaster, sol: Solution, deadline: float, tol: float = 1e-4, alpha: float = 0.7):
+def _down_kelley(M: DROMaster, sol: Solution, deadline: float, tol: float = 1e-4, alpha: float = 0.7,
+                 pool_out: Optional[list] = None):
     """DRO-M, plan fixed: min_{phi, zeta} mu_c.phi + mu_w.zeta + max_l [Q^down(l) - l^c.phi - l^w.zeta] over the
     scheduled patients only, on a tiny LP (~2 |scheduled| columns) instead of the full master LP.  Q^down(l^r) is a
     constant for a fixed plan.  Kelley's cutting planes zig-zag badly here (400 cuts left a 25 % gap at R-70), so the
@@ -406,6 +407,8 @@ def _down_kelley(M: DROMaster, sol: Solution, deadline: float, tol: float = 1e-4
         # keep the scenarios that support the centre (the cuts active there) -- they are what the master needs
         tight = sorted(range(len(scen)), key=lambda k: -act[k])[:max(len(binding), 2 * len(sched))]
         binding = [scen[k] for k in tight]
+    if pool_out is not None:                            # every scenario seen (with Q at this plan): for the exact solver
+        pool_out.extend(zip(scen, qs))
     return ub_best, binding
 
 
