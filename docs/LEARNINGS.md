@@ -140,3 +140,8 @@ ward LOS l^w. Models: **SP** (SAA), **DRO-M** (mean-support ambiguity), **DRO-W*
 * **A time-limited master MILP can return no incumbent** (HiGHS "Time limit reached", no feasible point). C&CG must catch this: retry with a longer limit,
   and otherwise stop with the best incumbent and the (still valid) dual bound instead of crashing — a 65-minute DRO-W run was lost to an uncaught exception.
   Wrap every solve inside a long loop and keep a regression test (monkeypatched failure) for it.
+
+## Paper-scale DRO-W (R-70) — final outcome (2026-11-29)
+* Second attempt (`DRO-W_cap5`, 5 new scenarios/iteration) was killed by the harness at the background time limit (7200 s) while in iteration 11 (LB 297,998, UB 360,086, gap 17.2%, |O| = 51). It wrote **no JSON**, because `run_paper_scale.py` only saves at the end. The log is kept (`paper_scale/R70_10-7_c1_s1_DRO-W_cap5.log`) but no plan was recorded, so nothing from this attempt is on the dashboard/explainer.
+* Lesson: solver time limit must be < harness timeout with margin (≥ 5 min), and long runs should checkpoint the incumbent plan every iteration, not only at the end.
+* HiGHS masters at |O| ≈ 30–50 hit the 600 s cap every iteration; the master is the bottleneck. DRO-W did not converge at R-70 scale on one HiGHS thread; paper (CPLEX, 16 threads) took 1622 s.
