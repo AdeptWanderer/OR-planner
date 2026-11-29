@@ -1,0 +1,430 @@
+<title>Surgery Planning Under Uncertainty</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column of numbered steps; each step = idea, formula (full + "in words"), then a live widget. */
+:root {
+  --bg: #f5f7f8; --panel: #ffffff; --ink: #15202b; --muted: #586474; --rule: #d8dee4; --soft: #eef2f4;
+  --teal: #0b7a75; --amber: #b8660f; --red: #c0333b; --blue: #2f5fa8; --violet: #7a4f9c;
+  --teal-a: rgba(11,122,117,.15); --amber-a: rgba(184,102,15,.18); --red-a: rgba(192,51,59,.16); --blue-a: rgba(47,95,168,.16);
+  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f151b; --panel: #161e26; --ink: #e4e9ee; --muted: #97a3b1; --rule: #2a3542; --soft: #1c2630;
+  --teal: #3cc5bd; --amber: #e7a552; --red: #ff6f76; --blue: #79a6ec; --violet: #bb94dc;
+  --teal-a: rgba(60,197,189,.18); --amber-a: rgba(231,165,82,.2); --red-a: rgba(255,111,118,.18); --blue-a: rgba(121,166,236,.18); color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f151b; --panel: #161e26; --ink: #e4e9ee; --muted: #97a3b1; --rule: #2a3542; --soft: #1c2630;
+  --teal: #3cc5bd; --amber: #e7a552; --red: #ff6f76; --blue: #79a6ec; --violet: #bb94dc;
+  --teal-a: rgba(60,197,189,.18); --amber-a: rgba(231,165,82,.2); --red-a: rgba(255,111,118,.18); --blue-a: rgba(121,166,236,.18); color-scheme: dark }
+body { background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 16px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 32px 64px; }
+main { max-width: 900px; margin: 0 auto; display: grid; gap: 40px; }
+h1 { font-size: clamp(1.7rem, 4vw, 2.3rem); line-height: 1.2; font-weight: 600; margin: 0; text-wrap: balance; }
+h2 { font-size: 1.35rem; font-weight: 600; margin: 0; text-wrap: balance; }
+h3 { font-size: 1.02rem; font-weight: 600; margin: 0; }
+p { margin: 0; max-width: 68ch; }
+.lead { color: var(--muted); font-size: 1.05rem; }
+.eyebrow { font-family: var(--mono); font-size: .74rem; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+section.step { display: grid; gap: 16px; }
+.stephead { display: flex; gap: 14px; align-items: baseline; }
+.num { font-family: var(--mono); font-size: .85rem; color: var(--teal); border: 1px solid var(--teal); border-radius: 999px; padding: 1px 9px; flex: none; }
+.panel { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 18px; display: grid; gap: 14px; min-width: 0; }
+.formula { display: grid; gap: 8px; }
+.formula .full { overflow-x: auto; padding: 10px 12px; background: var(--soft); border-radius: 8px; }
+.formula .words { font-size: .95rem; padding-left: 12px; border-left: 3px solid var(--teal); }
+.formula .words b { color: var(--teal); font-weight: 600; }
+.hint { font-size: .92rem; background: var(--blue-a); border-radius: 8px; padding: 10px 12px; }
+.hint b { color: var(--blue); }
+math { font-size: 1.08em; font-family: "STIX Two Math", "Cambria Math", "Latin Modern Math", math; }
+.mathd { display: block; text-align: center; }
+.controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 18px; }
+.ctl { display: grid; gap: 2px; font-size: .88rem; }
+.ctl label { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); }
+.ctl output { font-family: var(--mono); color: var(--ink); }
+input[type=range] { width: 100%; accent-color: var(--teal); }
+.readout { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.tile { border: 1px solid var(--rule); border-radius: 8px; padding: 8px 10px; display: grid; gap: 2px; }
+.tile .k { font-size: .78rem; color: var(--muted); }
+.tile .v { font-family: var(--mono); font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.tile.w .v { color: var(--amber); } .tile.o .v { color: var(--red); } .tile.g .v { color: var(--muted); } .tile.t .v { color: var(--teal); } .tile.b .v { color: var(--blue); } .tile.vi .v { color: var(--violet); }
+svg { display: block; width: 100%; height: auto; }
+svg text { font-family: var(--mono); font-size: 11px; fill: var(--muted); }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: .9rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+th { color: var(--muted); font-weight: 500; }
+td.n { text-align: right; font-family: var(--mono); }
+td input, td select { font: inherit; font-family: var(--mono); width: 4.2em; background: var(--soft); color: var(--ink); border: 1px solid var(--rule); border-radius: 5px; padding: 2px 4px; }
+td select { width: auto; }
+.btns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+button { font: inherit; font-size: .9rem; background: var(--soft); color: var(--ink); border: 1px solid var(--rule); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+button:hover { border-color: var(--teal); }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.stepinfo { font-size: .95rem; min-height: 7.5em; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .82rem; color: var(--muted); }
+.legend i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.card { border: 1px solid var(--rule); border-radius: 8px; padding: 12px; display: grid; gap: 6px; min-width: 0; }
+.card h3 { color: var(--teal); }
+.pill { font-family: var(--mono); font-size: .74rem; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; }
+.ok { color: var(--teal); } .run { color: var(--amber); } .bad { color: var(--red); }
+ol.plain { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<main>
+<header style="display:grid;gap:12px">
+  <div class="eyebrow">Shehadeh, Tsang, Padman &amp; Kilic · EJOR 329 (2026) 288–307 · interactive walkthrough</div>
+  <h1>Planning a week of surgery when durations and bed stays are uncertain</h1>
+  <p class="lead">A hospital assigns elective surgeries to operating-room blocks for one week. Two things are unknown when the plan is made: how long each surgery takes, and how many days each patient then spends in the ICU and on the ward. A good plan keeps the ORs busy without overtime and without overflowing the recovery beds. The steps below build the model, then the three ways the paper handles the uncertainty, then the algorithm that solves it.</p>
+  <p class="hint"><b>How to read this page.</b> Every step shows the paper's formula, then the same thing <b>in words</b>, then a widget you can play with. The numbers in the widgets use the paper's Cost 1 settings: overtime c<sup>o</sup> = $26/min, idle c<sup>g</sup> = c<sup>o</sup>/1.5, waiting c<sup>w</sup> = c<sup>g</sup>, and $1 000 per extra ICU or ward bed per day.</p>
+</header>
+
+<!-- 1. decisions -->
+<section class="step">
+  <div class="stephead"><span class="num">1</span><h2>The plan: who goes where, in which order, and when</h2></div>
+  <p>Each week has blocks b (an OR on a day, 8 hours long). Each block has positions k = 1, 2, … . The planner decides three things, all <i>before</i> anything is observed (the first stage):</p>
+  <div class="panel formula">
+    <div class="full"><span class="tex d" data-tex="x_{i,b,k}\in\{0,1\}\ \text{(surgery $i$ in block $b$, position $k$)},\qquad x_{i,b'}\in\{0,1\}\ \text{(postponed)},\qquad s_{b,k}\ge 0\ \text{(planned start)}"></span></div>
+    <div class="full"><span class="tex d" data-tex="\sum_{b,k} x_{i,b,k} + x_{i,b'} = 1,\qquad \sum_i x_{i,b,k}\le 1,\qquad \sum_i x_{i,b,k}\le \sum_i x_{i,b,k-1},\qquad s_{b,k}\le L_b\sum_i x_{i,b,k}"></span></div>
+    <div class="words"><b>In words:</b> every surgery is either placed in exactly one slot or postponed; a slot holds at most one surgery; slots fill from the front (no gaps); an empty slot has no start time. Placing surgery i in block b costs <span class="tex" data-tex="c_{i,b}"></span>, postponing costs more, <span class="tex" data-tex="c_{i,b'} = 1.5\,c_{i,b}"></span> (eq. 30).</div>
+  </div>
+  <p class="hint"><b>OR hint.</b> Positions turn sequencing into assignment: "i is 2nd in block b" is just one binary. That keeps the first stage a pure MILP, at the price of symmetry, which step 7 removes.</p>
+</section>
+
+<!-- 2. OR block day -->
+<section class="step">
+  <div class="stephead"><span class="num">2</span><h2>The day of surgery: waiting, idle time and overtime</h2></div>
+  <p>On the day, the real durations <span class="tex" data-tex="d_i"></span> appear. A surgery cannot start before its planned time <span class="tex" data-tex="s_{b,k}"></span>, nor before the previous one ends. Three costs follow:</p>
+  <div class="panel formula">
+    <div class="full"><span class="tex d" data-tex="Q^{BC}_b(x,s,d)=\min_{w,o,g\ge 0}\ c^w\!\sum_k w_{b,k}+c^o o_b+c^g g_b\quad\text{s.t.}\quad \begin{aligned} w_{b,k}&\ge w_{b,k-1}+s_{b,k-1}+d_{k-1}-s_{b,k}\\ o_b&\ge s_{b,K}+w_{b,K}+d_K-L_b\\ g_b&= L_b-\textstyle\sum_k d_k+o_b\end{aligned}"></span></div>
+    <div class="words"><b>In words (closed form):</b> waiting of the k-th case = how late the previous case finished past this case's planned start, <span class="tex" data-tex="w_k=\max(0,\ \text{end}_{k-1}-s_k)"></span>; overtime = how far the last case ends past 8 h, <span class="tex" data-tex="o=\max(0,\ \text{end}_K-L)"></span>; idle = block time not used for surgery, <span class="tex" data-tex="g=L-\sum d+o"></span>. Because the minimisation just pushes w, o, g down to these values, our code evaluates them directly.</div>
+  </div>
+  <div class="panel">
+    <h3>Try it: one OR block, four surgeries</h3>
+    <div class="controls" id="bc-ctl"></div>
+    <div class="legend"><span><i style="background:var(--teal)"></i>surgery</span><span><i style="background:var(--amber)"></i>waiting (late start)</span><span><i style="background:var(--soft);border:1px solid var(--rule)"></i>idle</span><span><i style="background:var(--red)"></i>overtime</span><span>▼ planned start</span></div>
+    <div class="scroll"><svg id="bc-svg" viewBox="0 0 860 190" role="img" aria-label="OR block timeline"></svg></div>
+    <div class="readout" id="bc-out"></div>
+    <p class="hint"><b>Notice.</b> Adding slack between planned starts removes waiting but creates idle time; squeezing it does the opposite. With c<sup>w</sup> = c<sup>g</sup> the trade-off is real, and overtime (1.5× dearer) caps how much you can pack.</p>
+  </div>
+</section>
+
+<!-- 3. downstream -->
+<section class="step">
+  <div class="stephead"><span class="num">3</span><h2>After surgery: ICU and ward beds</h2></div>
+  <p>A patient operated on day <span class="tex" data-tex="a"></span> spends <span class="tex" data-tex="l^c"></span> days in the ICU, then <span class="tex" data-tex="l^w"></span> days on the ward. The week has ICU and ward capacities per day (weekday, weekend), e.g. (10, 7). Every bed needed beyond capacity costs $1 000 per day.</p>
+  <div class="panel formula">
+    <div class="full"><span class="tex d" data-tex="Q^{down}(x,l)=\sum_{t<T}\Big( c^{icu}\max\big(0,\ \underbrace{\textstyle\sum_i \mathbb 1[a_i\le t<a_i+l^c_i]}_{\text{ICU patients on day }t}-\text{Bed}^{icu}_t\big)+c^{ward}\max\big(0,\ \underbrace{\textstyle\sum_i \mathbb 1[a_i+l^c_i\le t<a_i+l^c_i+l^w_i]}_{\text{ward patients on day }t}-\text{Bed}^{ward}_t\big)\Big)"></span></div>
+    <div class="words"><b>In words:</b> count, for each day of the week, how many patients are in the ICU and how many on the ward; pay for every patient beyond the bed count. Days after the week (t ≥ T = 7) are not charged (paper, Remark 3).</div>
+  </div>
+  <div class="panel">
+    <h3>Try it: six patients, one week</h3>
+    <div class="scroll"><table id="bed-tab"><thead><tr><th>Patient</th><th>Surgery day</th><th>ICU days l<sup>c</sup></th><th>Ward days l<sup>w</sup></th></tr></thead><tbody></tbody></table></div>
+    <div class="controls" id="bed-ctl"></div>
+    <div class="legend"><span><i style="background:var(--blue)"></i>ICU patients</span><span><i style="background:var(--violet)"></i>ward patients</span><span><i style="background:var(--red)"></i>beyond capacity (charged)</span></div>
+    <div class="scroll"><svg id="bed-svg" viewBox="0 0 860 230" role="img" aria-label="bed occupancy by day"></svg></div>
+    <div class="readout" id="bed-out"></div>
+    <p class="hint"><b>Notice.</b> Two patients operated on the same Thursday whose ICU stays run long collide on Friday and Saturday, when there are fewer weekend beds. This coupling across patients is what makes the downstream part hard: no surgery can be judged alone.</p>
+  </div>
+</section>
+
+<!-- 4. three models -->
+<section class="step">
+  <div class="stephead"><span class="num">4</span><h2>Three ways to plan when d and l are unknown</h2></div>
+  <p>All three models minimise <i>first-stage cost + expected second-stage cost</i>. They differ in which probability distribution P the expectation uses.</p>
+  <div class="two">
+    <div class="card"><h3>SP: trust the data</h3><span class="tex d" data-tex="\min_{x,s}\ c^\top x+\frac1N\sum_{n=1}^{N}\big[Q^{BC}(x,s,d^n)+Q^{down}(x,l^n)\big]"></span><p style="font-size:.92rem">Average over N = 50 sampled scenarios (sample average approximation). Best if the future looks like the sample.</p></div>
+    <div class="card"><h3>DRO-M: know only means and ranges</h3><span class="tex d" data-tex="\min_{x,s}\ c^\top x+\sup_{P:\ \mathbb E_P[d]=\mu,\ d\in[\underline d,\bar d]}\mathbb E_P\big[Q\big]"></span><p style="font-size:.92rem">Guard against the worst distribution that has the right averages and stays inside the 20 %–80 % quantile ranges.</p></div>
+    <div class="card"><h3>DRO-W: stay near the data</h3><span class="tex d" data-tex="\min_{x,s}\ c^\top x+\sup_{P:\ W_1(P,\hat P_N)\le\varepsilon}\mathbb E_P\big[Q\big]"></span><p style="font-size:.92rem">Guard against any distribution within Wasserstein distance ε of the sample: data points may be moved, at a total budget of ε minutes (ε<sub>d</sub> = 50) or days (ε<sub>l</sub> = 5).</p></div>
+  </div>
+  <p class="hint"><b>OR hint.</b> "sup over P" makes the objective a max–min: nature picks the distribution after we plan. Step 5 turns each sup into a min with duality, so the whole thing becomes one minimisation again.</p>
+</section>
+
+<!-- 5. duality, interactive -->
+<section class="step">
+  <div class="stephead"><span class="num">5</span><h2>Why the worst case is computable: duality in one picture</h2></div>
+  <div class="panel formula">
+    <div class="full"><span class="tex d" data-tex="\text{DRO-M:}\quad \sup_{P}\ \mathbb E_P[Q(d)] \;=\; \min_{\rho}\ \Big\{\rho\,\mu+\max_{d\in[\underline d,\bar d]}\big(Q(d)-\rho\, d\big)\Big\}\qquad\text{(Prop. 1, 2)}"></span></div>
+    <div class="words"><b>In words:</b> find the lowest straight line <span class="tex" data-tex="\alpha+\rho d"></span> that stays above Q on the whole range; the worst-case expectation is that line's height at the mean μ. Nature's worst distribution puts all its mass where the line touches Q, here the two ends of the range.</div>
+    <div class="full"><span class="tex d" data-tex="\text{DRO-W:}\quad \sup_{W_1(P,\hat P_N)\le\varepsilon}\mathbb E_P[Q(d)] \;=\; \min_{\nu\ge0}\ \Big\{\varepsilon\,\nu+\frac1N\sum_{n}\max_{d\in[\underline d,\bar d]}\big(Q(d)-\nu\,|d-d^n|\big)\Big\}\qquad\text{(Props. 4–6)}"></span></div>
+    <div class="words"><b>In words:</b> each data point may be pushed to a worse value, but every minute pushed costs ν; ν is the price that makes the total push equal the budget ε. Small ε: barely moved, close to SP. Large ε: pushed to the worst end, close to DRO-M.</div>
+  </div>
+  <div class="panel">
+    <h3>Try it: overtime cost of one surgery</h3>
+    <p style="font-size:.92rem">The surgery has R minutes left in the block; overtime costs <span class="tex" data-tex="Q(d)=c^o\max(0,\,d-R)"></span>. Ten past durations (dots) give the data; their mean is μ; the range is μ ± half-width.</p>
+    <div class="controls" id="dro-ctl"></div>
+    <div class="legend"><span><i style="background:var(--ink)"></i>Q(d)</span><span><i style="background:var(--teal)"></i>data points</span><span><i style="background:var(--amber)"></i>DRO-M line α + ρd (touches Q at the ends)</span><span><i style="background:var(--violet)"></i>DRO-W pushes (arrows)</span></div>
+    <div class="scroll"><svg id="dro-svg" viewBox="0 0 860 300" role="img" aria-label="worst-case expectation picture"></svg></div>
+    <div class="readout" id="dro-out"></div>
+    <p class="hint"><b>Notice.</b> Raise R until few data points exceed it: SP says overtime is almost free, DRO-M still charges for the far end of the range. Move ε from 0 upward: DRO-W slides from the SP value toward the DRO-M value. This is why the paper's DRO plans schedule fewer surgeries.</p>
+  </div>
+</section>
+
+<!-- 6. reformulated model -->
+<section class="step">
+  <div class="stephead"><span class="num">6</span><h2>The whole DRO-M model after duality</h2></div>
+  <div class="panel formula">
+    <div class="full"><span class="tex d" data-tex="\min_{x,s,\rho,\varphi,\zeta}\ \sum_{i,b,k} c_{i,b}x_{i,b,k}+\sum_{i,b,k}\big(\mu^d_i\psi_{i,b,k}+\mu^{c}_i\phi_{i,b,k}+\mu^{w}_i\varpi_{i,b,k}\big)+\delta^{BC}+\delta^{down}"></span></div>
+    <div class="full"><span class="tex d" data-tex="\delta^{BC}\ \ge\ Q^{BC}(x,s,d)-\sum_{i,b,k} d_i\,\psi_{i,b,k}\quad\forall d\in\mathcal S^d,\qquad \delta^{down}\ \ge\ Q^{down}(x,l)-\sum_{i,b,k}\big(l^c_i\phi_{i,b,k}+l^w_i\varpi_{i,b,k}\big)\quad\forall l\in\mathcal S^l"></span></div>
+    <div class="full"><span class="tex d" data-tex="\psi_{i,b,k}=\rho_i\,x_{i,b,k},\quad \phi_{i,b,k}=\varphi_i\,x_{i,b,k},\quad \varpi_{i,b,k}=\zeta_i\,x_{i,b,k}\qquad\text{(linearised with McCormick bounds)}"></span></div>
+    <div class="words"><b>In words:</b> for each scheduled patient pay a "price" ρ per expected minute and φ, ζ per expected ICU / ward day, then add δ, the worst leftover cost over <i>every</i> possible scenario. The products ρx only count patients who are actually scheduled. The catch: "every possible scenario" is a huge set (2<sup>m</sup> duration vertices per block, a lattice of stays), so the constraints cannot all be written down. Step 7 adds them one at a time.</div>
+  </div>
+</section>
+
+<!-- 7. C&CG -->
+<section class="step">
+  <div class="stephead"><span class="num">7</span><h2>Column-and-constraint generation: add the worst scenario, repeat</h2></div>
+  <div class="panel formula">
+    <div class="full"><span class="tex d" data-tex="\underbrace{\text{LB}=\min_{x,s,\rho,\ldots}\ \{\text{model of step 6 with only scenarios } r\in O\}}_{\text{master: a relaxation}}\ \ \le\ \ \text{optimum}\ \ \le\ \ \underbrace{\text{UB}=c^\top x^*+\rho^{*\top}\mu+\max_{d}\big(Q(x^*,d)-\rho^{*\top}d\big)+\ldots}_{\text{true cost of the master's plan}}"></span></div>
+    <ol class="plain">
+      <li><b>Master.</b> Solve the MILP with the scenarios found so far (set O). It sees only part of the worst case, so its optimum is a <b>lower bound</b>.</li>
+      <li><b>Duration sub-problem</b> (per block): for the master's plan and prices ρ, find the durations maximising <span class="tex" data-tex="Q^{BC}_b-\rho^\top d"></span>. The maximiser is a corner of the range box: each surgery at its low or high value.</li>
+      <li><b>Stay sub-problem:</b> find the ICU/ward stays maximising <span class="tex" data-tex="Q^{down}-\varphi^\top l^c-\zeta^\top l^w"></span>, a small MILP on "has left the ICU by day t" binaries.</li>
+      <li><b>Upper bound:</b> the master's plan with the true worst case is feasible, so its cost is an <b>upper bound</b>.</li>
+      <li><b>Cover it:</b> add the two worst scenarios to O (new recourse variables and cuts) and go back to 1. Stop when <span class="tex" data-tex="(\text{UB}-\text{LB})/\text{UB}\le\epsilon"></span>.</li>
+    </ol>
+    <div class="words"><b>In words:</b> the master proposes a plan protected against the dangers it already knows; the sub-problems reveal the next danger; the plan is re-made to cover it. The band between LB and UB shrinks until it closes.</div>
+  </div>
+  <div class="panel">
+    <h3>Step through a real run: DRO-M on the paper's R-70 instance</h3>
+    <p style="font-size:.92rem">70 surgeries, 50 blocks, (10,7) beds, Cost 1, solved exactly as in the paper's Algorithm 1 (each master to a 0.01 % gap) with HiGHS on one thread. The paper reports convergence in 10 iterations with CPLEX on 16 cores.</p>
+    <div class="btns"><button id="cc-prev" type="button">◀ Back</button><button id="cc-next" type="button">Next ▶</button><button id="cc-play" type="button">Play</button><span id="cc-lab" class="eyebrow"></span></div>
+    <div class="scroll"><svg id="cc-svg" viewBox="0 0 860 300" role="img" aria-label="C&amp;CG bounds per iteration"></svg></div>
+    <div class="stepinfo" id="cc-info"></div>
+  </div>
+</section>
+
+<!-- 8. speedups -->
+<section class="step">
+  <div class="stephead"><span class="num">8</span><h2>What makes it solvable in practice</h2></div>
+  <div class="two">
+    <div class="card"><h3>Multi-cut (24)</h3><span class="tex d" data-tex="\delta^{BC}=\sum_b\delta^{BC}_b,\quad \delta^{BC}_b\ge Q_b^{BC}-\textstyle\sum_{i,k} d_i\psi_{i,b,k}"></span><p style="font-size:.9rem">One cut per block instead of one in total: each scenario teaches the master 50 facts instead of 1.</p></div>
+    <div class="card"><h3>Bound on ρ (26, Prop. 7)</h3><span class="tex d" data-tex="\rho_i\le\sum_{b,k}\big(c^g+2c^o+(K_b-k)\,c^w\big)\,x_{i,b,k}"></span><p style="font-size:.9rem">A minute of surgery can never be worth more than the idle, overtime and waiting it can cause. Without it the paper's run needs 21 iterations instead of 10.</p></div>
+    <div class="card"><h3>Symmetry breaking (27)–(29)</h3><span class="tex d" data-tex="i\prec j\ \text{identical}:\ \ i\in b\ \Rightarrow\ j\in b'\ge b\ \text{ or postponed}"></span><p style="font-size:.9rem">Identical surgeries are interchangeable; forcing an order removes millions of equivalent solutions from the search.</p></div>
+    <div class="card"><h3>Our addition: exact value of a plan</h3><span class="tex d" data-tex="\text{UB}(x)=\min_{\rho}\ \text{(step 6 with } x \text{ fixed)}"></span><p style="font-size:.9rem">The paper's UB uses the master's prices ρ*, fitted to few scenarios. Re-fitting them for the fixed plan (per-block moment LPs, a stabilised cutting plane for the beds) gives the plan's true worst-case cost: e.g. 361k instead of the reported 396k for one R-70 plan.</p></div>
+  </div>
+</section>
+
+<!-- 9. status -->
+<section class="step">
+  <div class="stephead"><span class="num">9</span><h2>Where our R-70 runs stand</h2></div>
+  <div class="panel">
+    <div class="scroll"><table>
+      <thead><tr><th>Model</th><th>Our best plan</th><th>Paper volume</th><th>Our gap</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td>SP</td><td class="n">65 surgeries</td><td class="n">65</td><td class="n">0.44 %</td><td><span class="pill run">2 h limit (HiGHS); CPLEX run on NEOS in progress</span></td></tr>
+        <tr><td>DRO-M</td><td class="n">55 surgeries</td><td class="n">54</td><td class="n">8.3 %</td><td><span class="pill run">running</span></td></tr>
+        <tr><td>DRO-W</td><td class="n">65 surgeries (the SP plan)</td><td class="n">57</td><td class="n">2.6 %</td><td><span class="pill run">running</span></td></tr>
+      </tbody></table></div>
+    <p class="hint"><b>Read with care.</b> Only converged runs can be compared with the paper's volumes. The DRO-W row is a real open question: under DRO-W's own objective the SP plan (327.7k) is currently better than every DRO-W plan we have found, which would mean 65 surgeries, not the paper's 57. The paper averages five random instances; we solve one (seed 1).</p>
+  </div>
+</section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script>
+// ---------- formulas (MathML output: no stylesheet needed) ----------
+document.querySelectorAll(".tex").forEach(el => {
+  const d = el.classList.contains("d");
+  try { katex.render(el.dataset.tex, el, { output: "mathml", displayMode: d, throwOnError: false }); }
+  catch (e) { el.textContent = el.dataset.tex; }
+  if (d) el.classList.add("mathd");
+});
+const CO = 26, CG = 26 / 1.5, CW = CG;
+const fmt = v => "$" + Math.round(v).toLocaleString("en-US");
+const css = v => `var(--${v})`;
+function slider(box, id, label, min, max, step, val, unit, on) {
+  const w = document.createElement("div"); w.className = "ctl";
+  w.innerHTML = `<label for="${id}"><span>${label}</span><output id="${id}-o"></output></label><input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${val}">`;
+  box.appendChild(w);
+  const inp = w.querySelector("input"), out = w.querySelector("output");
+  const upd = () => { out.textContent = inp.value + unit; on(); };
+  inp.addEventListener("input", upd); out.textContent = inp.value + unit;
+  return inp;
+}
+function tiles(box, list) { box.innerHTML = list.map(([k, v, c]) => `<div class="tile ${c || ""}"><span class="k">${k}</span><span class="v">${v}</span></div>`).join(""); }
+
+// ---------- 2. OR block ----------
+(() => {
+  const L = 480, mu = [90, 120, 60, 150], names = ["CABG", "Valve", "TAVR", "Aorta"];
+  const box = document.getElementById("bc-ctl"), d = [];
+  mu.forEach((m, k) => d.push(slider(box, "bcd" + k, `${names[k]} actual duration`, 30, 240, 5, m, " min", draw)));
+  const slack = slider(box, "bcs", "Slack between planned starts", 0, 40, 5, 10, " min", draw);
+  function draw() {
+    const S = +slack.value, dv = d.map(x => +x.value);
+    const s = []; let acc = 0; mu.forEach((m, k) => { s.push(acc); acc += m + S; });
+    let end = 0, wsum = 0; const rows = [];
+    for (let k = 0; k < 4; k++) {
+      const w = k === 0 ? 0 : Math.max(0, end - s[k]);
+      const st = s[k] + w; end = st + dv[k]; wsum += w; rows.push({ s: s[k], w, st, end });
+    }
+    const o = Math.max(0, end - L), g = L - dv.reduce((a, b) => a + b, 0) + o;
+    const W = 860, x0 = 60, span = 600, X = t => x0 + t / span * (W - x0 - 20);
+    let h = "";
+    for (let t = 0; t <= span; t += 60) h += `<line x1="${X(t)}" x2="${X(t)}" y1="30" y2="150" stroke="var(--rule)"/><text x="${X(t)}" y="170" text-anchor="middle">${t / 60} h</text>`;
+    h += `<rect x="${X(L)}" y="30" width="${X(span) - X(L)}" height="120" fill="var(--red-a)"/><line x1="${X(L)}" x2="${X(L)}" y1="22" y2="152" stroke="var(--red)" stroke-width="2"/><text x="${X(L) + 4}" y="20" style="fill:var(--red)">block ends (8 h)</text>`;
+    h += `<rect x="${X(0)}" y="70" width="${X(L) - X(0)}" height="44" fill="var(--soft)" stroke="var(--rule)"/>`;
+    rows.forEach((r, k) => {
+      h += `<path d="M${X(r.s) - 5},46 L${X(r.s) + 5},46 L${X(r.s)},56 Z" fill="var(--ink)"/><text x="${X(r.s)}" y="40" text-anchor="middle">s${k + 1}</text>`;
+      if (r.w > 0) h += `<rect x="${X(r.s)}" y="64" width="${X(r.st) - X(r.s)}" height="8" fill="var(--amber)"/>`;
+      const a = Math.min(r.end, L), over = Math.max(0, r.end - Math.max(r.st, L));
+      h += `<rect x="${X(r.st)}" y="76" width="${Math.max(0, X(Math.min(r.end, Math.max(r.st, L))) - X(r.st))}" height="32" fill="var(--teal)" rx="3"/>`;
+      if (over > 0) h += `<rect x="${X(Math.max(r.st, L))}" y="76" width="${X(r.end) - X(Math.max(r.st, L))}" height="32" fill="var(--red)" rx="3"/>`;
+      h += `<text x="${(X(r.st) + X(r.end)) / 2}" y="96" text-anchor="middle" style="fill:#fff;font-size:10.5px">${names[k]}</text>`;
+    });
+    h += `<text x="${x0 - 8}" y="96" text-anchor="end">OR 1</text>`;
+    document.getElementById("bc-svg").innerHTML = h;
+    const cost = CW * wsum + CO * o + CG * g;
+    tiles(document.getElementById("bc-out"), [
+      ["waiting Σw (min)", wsum.toFixed(0), "w"], ["overtime o (min)", o.toFixed(0), "o"], ["idle g (min)", g.toFixed(0), "g"],
+      ["Q^BC = c^w Σw + c^o o + c^g g", fmt(cost), "t"]]);
+  }
+  draw();
+})();
+
+// ---------- 3. beds ----------
+(() => {
+  const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const P = [[0, 2, 3], [0, 1, 4], [1, 3, 2], [2, 1, 3], [3, 2, 3], [3, 3, 2]];
+  const tb = document.querySelector("#bed-tab tbody");
+  P.forEach((p, i) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>Patient ${i + 1}</td><td><select id="bd${i}" aria-label="surgery day of patient ${i + 1}">${days.slice(0, 5).map((d, j) => `<option value="${j}" ${j === p[0] ? "selected" : ""}>${d}</option>`).join("")}</select></td>` +
+      `<td><input id="bc${i}" type="number" min="0" max="5" value="${p[1]}" aria-label="ICU days of patient ${i + 1}"></td><td><input id="bw${i}" type="number" min="0" max="7" value="${p[2]}" aria-label="ward days of patient ${i + 1}"></td>`;
+    tb.appendChild(tr);
+  });
+  const box = document.getElementById("bed-ctl");
+  const icuWd = slider(box, "bicu", "ICU beds (weekday / weekend −1)", 1, 5, 1, 2, "", draw);
+  const wardWd = slider(box, "bward", "Ward beds (weekday / weekend −1)", 1, 6, 1, 3, "", draw);
+  tb.addEventListener("input", draw);
+  function draw() {
+    const T = 7, icu = Array(T).fill(0), ward = Array(T).fill(0);
+    P.forEach((_, i) => {
+      const a = +document.getElementById("bd" + i).value, c = Math.max(0, +document.getElementById("bc" + i).value || 0), w = Math.max(0, +document.getElementById("bw" + i).value || 0);
+      for (let t = a; t < Math.min(T, a + c); t++) icu[t]++;
+      for (let t = a + c; t < Math.min(T, a + c + w); t++) ward[t]++;
+    });
+    const capI = days.map((_, t) => +icuWd.value - (t >= 5 ? 1 : 0)), capW = days.map((_, t) => +wardWd.value - (t >= 5 ? 1 : 0));
+    const W = 860, H = 230, x0 = 40, bw = (W - x0 - 20) / 7, Y = v => H - 30 - v * 22;
+    let h = "";
+    for (let v = 0; v <= 8; v += 2) h += `<line x1="${x0}" x2="${W - 20}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--rule)"/><text x="${x0 - 6}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`;
+    let ue = 0, ne = 0;
+    days.forEach((d, t) => {
+      const cx = x0 + t * bw, w2 = bw * .36;
+      const bar = (x, n, cap, col) => {
+        let s = `<rect x="${x}" y="${Y(Math.min(n, cap))}" width="${w2}" height="${Y(0) - Y(Math.min(n, cap))}" fill="var(--${col})"/>`;
+        if (n > cap) s += `<rect x="${x}" y="${Y(n)}" width="${w2}" height="${Y(cap) - Y(n)}" fill="var(--red)"/>`;
+        s += `<line x1="${x - 3}" x2="${x + w2 + 3}" y1="${Y(cap)}" y2="${Y(cap)}" stroke="var(--ink)" stroke-width="2" stroke-dasharray="4 2"/>`;
+        return s;
+      };
+      h += bar(cx + bw * .1, icu[t], capI[t], "blue") + bar(cx + bw * .52, ward[t], capW[t], "violet");
+      h += `<text x="${cx + bw / 2}" y="${H - 12}" text-anchor="middle">${d}</text>`;
+      ue += Math.max(0, icu[t] - capI[t]); ne += Math.max(0, ward[t] - capW[t]);
+    });
+    h += `<text x="${W - 20}" y="14" text-anchor="end">dashed line = beds available that day</text>`;
+    document.getElementById("bed-svg").innerHTML = h;
+    tiles(document.getElementById("bed-out"), [["ICU bed-days over", ue, "b"], ["ward bed-days over", ne, "vi"], ["Q^down = 1000 (ICU + ward over)", fmt(1000 * (ue + ne)), "t"]]);
+  }
+  draw();
+})();
+
+// ---------- 5. duality picture ----------
+(() => {
+  const data = [128, 141, 150, 118, 163, 137, 155, 146, 171, 133];
+  const mu = data.reduce((a, b) => a + b, 0) / data.length;
+  const box = document.getElementById("dro-ctl");
+  const R = slider(box, "dR", "Minutes left in the block R", 100, 200, 1, 150, " min", draw);
+  const hw = slider(box, "dhw", "Range half-width", 10, 60, 1, 40, " min", draw);
+  const eps = slider(box, "deps", "Wasserstein budget ε (avg. minutes moved)", 0, 40, 1, 8, " min", draw);
+  function draw() {
+    const r = +R.value, lo = mu - +hw.value, hi = mu + +hw.value, e = +eps.value;
+    const Q = d => CO * Math.max(0, d - r);
+    const cl = d => Math.min(hi, Math.max(lo, d));
+    const pts = data.map(cl);
+    const sp = pts.reduce((a, d) => a + Q(d), 0) / pts.length;
+    // DRO-M: chord of the convex Q between the range ends, evaluated at the mean
+    const rho = (Q(hi) - Q(lo)) / (hi - lo), alpha = Q(lo) - rho * lo, drom = alpha + rho * mu;
+    // DRO-W: min over nu of eps*nu + mean_n max_d [Q(d) - nu |d - d_n|], candidates {lo, hi, d_n, R}
+    const cand = dn => [lo, hi, dn, cl(r)];
+    const inner = (nu, dn) => { let best = -1e18, arg = dn; for (const d of cand(dn)) { const v = Q(d) - nu * Math.abs(d - dn); if (v > best + 1e-9) { best = v; arg = d; } } return [best, arg]; };
+    let bestW = 1e18, nuS = 0;
+    for (let nu = 0; nu <= CO * 1.01; nu += CO / 400) {
+      const v = e * nu + pts.reduce((a, dn) => a + inner(nu, dn)[0], 0) / pts.length;
+      if (v < bestW) { bestW = v; nuS = nu; }
+    }
+    // primal picture at the optimal nu: points with a profitable push move to their maximiser (largest move first)
+    const moves = pts.map(dn => inner(nuS + 1e-6, dn)[1]);
+    const W = 860, H = 300, x0 = 50, X = d => x0 + (d - 60) / (240 - 60) * (W - x0 - 20);
+    const ymax = Math.max(CO * (240 - r), drom * 1.2, 300), Y = v => H - 40 - v / ymax * (H - 70);
+    let h = "";
+    for (let d = 60; d <= 240; d += 20) h += `<line x1="${X(d)}" x2="${X(d)}" y1="20" y2="${H - 40}" stroke="var(--rule)"/><text x="${X(d)}" y="${H - 24}" text-anchor="middle">${d}</text>`;
+    h += `<text x="${W - 20}" y="${H - 8}" text-anchor="end">surgery duration d (min)</text>`;
+    const step = Math.pow(10, Math.floor(Math.log10(ymax))) / 2;
+    for (let v = 0; v <= ymax; v += step) h += `<text x="${x0 - 6}" y="${Y(v) + 4}" text-anchor="end">${v >= 1000 ? (v / 1000).toFixed(1) + "k" : v.toFixed(0)}</text>`;
+    h += `<rect x="${X(lo)}" y="20" width="${X(hi) - X(lo)}" height="${H - 60}" fill="var(--soft)" opacity=".7"/>`;
+    h += `<text x="${X(lo) + 4}" y="32">range [${lo.toFixed(0)}, ${hi.toFixed(0)}]</text>`;
+    h += `<path d="M${X(60)},${Y(Q(60))} L${X(r)},${Y(0)} L${X(240)},${Y(Q(240))}" fill="none" stroke="var(--ink)" stroke-width="2"/>`;
+    h += `<text x="${X(r) + 4}" y="${Y(0) - 6}">R = ${r}</text>`;
+    h += `<line x1="${X(lo)}" y1="${Y(alpha + rho * lo)}" x2="${X(hi)}" y2="${Y(alpha + rho * hi)}" stroke="var(--amber)" stroke-width="2.5"/>`;
+    h += `<line x1="${X(mu)}" x2="${X(mu)}" y1="${Y(0)}" y2="${Y(drom)}" stroke="var(--amber)" stroke-dasharray="3 3"/><circle cx="${X(mu)}" cy="${Y(drom)}" r="5" fill="var(--amber)"/>`;
+    h += `<text x="${X(mu) + 7}" y="${Y(drom) - 6}" style="fill:var(--amber)">DRO-M value at μ = ${mu.toFixed(0)}</text>`;
+    pts.forEach((dn, n) => {
+      const yy = Y(0) - 10 - (n % 5) * 9;
+      if (Math.abs(moves[n] - dn) > 0.5 && e > 0) h += `<line x1="${X(dn)}" y1="${yy}" x2="${X(moves[n])}" y2="${yy}" stroke="var(--violet)" stroke-width="1.6" marker-end="url(#ar)"/>`;
+      h += `<circle cx="${X(dn)}" cy="${yy}" r="4" fill="var(--teal)"/>`;
+    });
+    h = `<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--violet)"/></marker></defs>` + h;
+    document.getElementById("dro-svg").innerHTML = h;
+    tiles(document.getElementById("dro-out"), [
+      ["SP: average over data", fmt(sp), "t"], ["DRO-W (ε = " + e + ")", fmt(bestW), "vi"], ["DRO-M: worst mean-range", fmt(drom), "w"],
+      ["price ρ = slope of the line", "$" + rho.toFixed(1) + "/min", ""], ["price ν (per minute pushed)", "$" + nuS.toFixed(1) + "/min", ""]]);
+  }
+  draw();
+})();
+
+// ---------- 7. C&CG stepper (real R-70 DRO-M log, paper-faithful run) ----------
+(() => {
+  const it = [[282574.07, 566556.81, 8.5], [308317.84, 566556.81, 22.4], [309421.58, 503774.32, 70.0], [313925.46, 446712.46, 256.6],
+    [316009.85, 431833.92, 270.4], [317855.42, 431833.92, 522.5], [319345.13, 429701.88, 454.4], [319842.59, 429701.88, 560.9], [320774.34, 417739.88, 1061.7]];
+  const BEST = 358032, LBV2 = 328309;
+  let cur = 0, timer = null;
+  const svg = document.getElementById("cc-svg"), info = document.getElementById("cc-info"), lab = document.getElementById("cc-lab");
+  const W = 860, H = 300, x0 = 70, X = k => x0 + k / (it.length + 0.5) * (W - x0 - 30), ymin = 270000, ymax = 580000, Y = v => 20 + (1 - (v - ymin) / (ymax - ymin)) * (H - 60);
+  function draw() {
+    let h = "";
+    for (let v = 300000; v <= ymax; v += 50000) h += `<line x1="${x0}" x2="${W - 30}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--rule)"/><text x="${x0 - 8}" y="${Y(v) + 4}" text-anchor="end">${v / 1000}k</text>`;
+    for (let k = 1; k <= it.length; k++) h += `<text x="${X(k)}" y="${H - 20}" text-anchor="middle">${k}</text>`;
+    h += `<text x="${W - 30}" y="${H - 4}" text-anchor="end">iteration</text>`;
+    const pts = it.slice(0, cur + 1);
+    const up = pts.map((p, k) => `${k ? "L" : "M"}${X(k + 1)},${Y(p[1])}`).join(" "), lo = pts.slice().reverse().map((p, k) => `L${X(pts.length - k)},${Y(p[0])}`).join(" ");
+    h += `<path d="${up} ${lo} Z" fill="var(--teal-a)"/>`;
+    h += `<path d="${pts.map((p, k) => `${k ? "L" : "M"}${X(k + 1)},${Y(p[1])}`).join(" ")}" fill="none" stroke="var(--teal)" stroke-width="2.4"/>`;
+    h += `<path d="${pts.map((p, k) => `${k ? "L" : "M"}${X(k + 1)},${Y(p[0])}`).join(" ")}" fill="none" stroke="var(--teal)" stroke-width="2.4" stroke-dasharray="6 4"/>`;
+    pts.forEach((p, k) => { h += `<circle cx="${X(k + 1)}" cy="${Y(p[1])}" r="4" fill="var(--teal)"/><circle cx="${X(k + 1)}" cy="${Y(p[0])}" r="4" fill="var(--teal)"/>`; });
+    h += `<line x1="${x0}" x2="${W - 30}" y1="${Y(BEST)}" y2="${Y(BEST)}" stroke="var(--amber)" stroke-dasharray="2 4" stroke-width="1.5"/><text x="${W - 32}" y="${Y(BEST) - 5}" text-anchor="end" style="fill:var(--amber)">best plan known (exact value, our accelerated runs): 358k</text>`;
+    h += `<line x1="${x0}" x2="${W - 30}" y1="${Y(LBV2)}" y2="${Y(LBV2)}" stroke="var(--blue)" stroke-dasharray="2 4" stroke-width="1.5"/><text x="${W - 32}" y="${Y(LBV2) + 14}" text-anchor="end" style="fill:var(--blue)">best proven lower bound: 328k</text>`;
+    svg.innerHTML = h;
+    const [L, U, t] = it[cur], g = (U - L) / U * 100;
+    lab.textContent = `iteration ${cur + 1} of ${it.length}`;
+    const prev = cur ? it[cur - 1] : null;
+    let s = `<p><b>Master</b> (${cur + 1} duration + ${cur + 1} stay scenarios, ${t.toFixed(0)} s): optimum <b>LB = ${Math.round(L).toLocaleString()}</b>${prev ? ` (up ${Math.round(L - prev[0]).toLocaleString()})` : ""}.</p>`;
+    s += `<p><b>Sub-problems</b> at the master's plan: its true worst-case cost <b>UB = ${Math.round(U).toLocaleString()}</b>${prev && U < prev[1] ? ` (new best, down ${Math.round(prev[1] - U).toLocaleString()})` : prev ? " (no better plan this time)" : ""}. Gap ${g.toFixed(1)} %.</p>`;
+    s += `<p style="color:var(--muted)">${cur === 0 ? "With only the average scenario the master is blind to bad days: it packs the blocks, so LB is low and its plan's true cost is very high." :
+      cur < 3 ? "Each worst-case scenario added shows the master a new way to lose money; LB rises quickly, the plan becomes more cautious and UB falls." :
+      "Now each new scenario teaches less (LB creeps up) and the masters get slower as O grows. The paper's UB uses the master's own prices ρ*; re-fitting them for the fixed plan (our exact value) shows this run's plans are far better than its UB says."}</p>`;
+    info.innerHTML = s;
+  }
+  document.getElementById("cc-prev").onclick = () => { cur = Math.max(0, cur - 1); draw(); };
+  document.getElementById("cc-next").onclick = () => { cur = Math.min(it.length - 1, cur + 1); draw(); };
+  const play = document.getElementById("cc-play");
+  play.onclick = () => {
+    if (timer) { clearInterval(timer); timer = null; play.textContent = "Play"; return; }
+    cur = 0; draw(); play.textContent = "Pause";
+    timer = setInterval(() => { if (cur >= it.length - 1) { clearInterval(timer); timer = null; play.textContent = "Play"; return; } cur++; draw(); }, 1400);
+  };
+  draw();
+})();
+</script>
