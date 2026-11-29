@@ -23,7 +23,7 @@ plus the paper's **non-integrated baselines** (ignore the downstream units / ign
 cd esassp_mvp
 pip install -r requirements.txt
 streamlit run app.py              # dashboard at http://localhost:8501
-python -m pytest -q tests         # 471 tests, ~4 min
+python -m pytest -q tests         # 470 tests, ~4 min
 ```
 
 Open `web/index.html` in a browser for the static dashboard built from the precomputed benchmark runs.
@@ -71,7 +71,7 @@ esassp/
   experiment.py   one-instance experiment (models x baselines x mis-specification) -> JSON record
   kpi.py, dataio.py, validate.py
 app.py            Streamlit dashboard          web/index.html  static dashboard
-tests/            471 tests                    benchmarks/     experiment grid, table + web builders
+tests/            470 tests                    benchmarks/     experiment grid, table + web builders
 ```
 
 ### Algorithm, as implemented
@@ -88,7 +88,7 @@ tests/            471 tests                    benchmarks/     experiment grid, 
 5. **Bounds**: LB = dual bound of the master, UB = master objective with the δ's replaced by the true separation values; stop at the target gap.
 6. **DRO-W**: one multiplier ν for the duration ball and one for the LOS ball; cuts for every (sample n, scenario r) share the recourse copy of r.
 
-## Validation (what the 471 tests check)
+## Validation (what the 470 tests check)
 
 * closed-form `Q^BC` equals the LP of (4b)–(4e) on random data; hand-computed waiting / overtime / idle / bed examples;
 * first-stage MILP solutions always pass the independent validator; recourse copies in the MILP equal the oracle for fixed (x, s);
